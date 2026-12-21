@@ -1,0 +1,44 @@
+# FinTrace: Adaptive Financial Crime Intelligence
+
+WCE Hackathon 2027 · PS1. One closed loop: **Detect → Connect → Monitor → Feedback**, with every consequential decision under human oversight.
+
+Everything runs **in the browser**: synthetic data generation, feature engineering, model training, drift detection, entity resolution and the governance workflow. There's no backend and no build step, and nothing is installed. Decisions are saved in `localStorage`, so the hosted version is fully interactive (verdicts, proposals and approvals all work).
+
+## Run
+
+```powershell
+node serve.js
+```
+Open http://localhost:5173. You can also open `index.html` directly, or publish the folder on GitHub Pages as it is.
+
+Self-checks (metrics, drift maths, hash chain, full pipeline):
+```powershell
+node tests/pipeline.test.js
+```
+
+## Demo flow (about 5 minutes)
+1. **Guided demo** button (top bar) walks the whole loop.
+2. **Sign in** as *Asha · Analyst* → **Connect** opens the top open alert → **Run agents** → record a verdict.
+3. **Monitor**: "Before vs after change" flags a performance change with little input shift (consistent with concept drift, not proof). "Week 2 vs week 3" is the control and reports no material change.
+4. **Feedback → Simulate 25 reviewer verdicts**, then move the **label clock** forward to watch delayed labels arrive.
+5. **Feedback-informed challenger** (cut D27) → *Propose*. Signing in as a risk lead with the same name is blocked (four-eyes rule). Sign in as *Rahul · Risk lead* → **Approve**. Alerts are re-scored under the new version. Check **Audit trail** (hash chain intact).
+
+## Features vs the problem statement
+
+| PS1 item | Where |
+|---|---|
+| Detection with baseline ML + transparent rules, confusion matrix, precision/recall | Detect |
+| Investigation: facts, related entities, linked events in timestamp order | Connect |
+| Two-window comparison of a feature, alert rate and matured-label performance; data change vs performance change | Monitor |
+| Record an outcome (suspicious / likely legitimate / needs review), retained and reused | Connect, Feedback |
+| Interpretation: drift is a reason to investigate, not a verdict | Every drift output |
+| *Good-to-have:* formal drift detectors (Page-Hinkley, change-point shape: sudden/gradual, weekly recurrence) | Monitor |
+| *Good-to-have:* seasonality / legitimate-change analysis (per-type breakdown, weekday-adjusted volume) | Monitor |
+| *Good-to-have:* entity resolution with uncertainty + human confirm/reject | Entities |
+| *Good-to-have:* interactive multi-hop graph, hub guard, paths to risk entities | Connect |
+| *Good-to-have:* champion vs challenger, threshold lab, approval, rollback | Detect, Feedback |
+| *Good-to-have:* delayed labels (label clock), simulated reviewers, feedback-informed retraining, evidence agents | Feedback, Connect |
+| Brief technical note | [TECHNICAL_NOTE.md](TECHNICAL_NOTE.md) and the in-app *Method & limits* page (printable) |
+
+## Files
+`js/data.js` simulator · `js/ml.js` features, models, metrics · `js/drift.js` PSI/KS/Page-Hinkley/change point · `js/graph.js` linking, graph, entity resolution, agents · `js/store.js` append-only hash-chained storage · `js/pipeline.js` orchestration · `js/charts.js` SVG charts · `js/app.js` UI.
