@@ -16,6 +16,17 @@ Self-checks (metrics, drift maths, hash chain, full pipeline):
 node tests/pipeline.test.js
 ```
 
+## Deploy (any static host)
+The app is plain static files with no build step and no server, so every host uses the same settings: **build command: none · output directory: `/` (repo root)**.
+
+- **Vercel:** *Add New → Project* → import this repo → Framework preset **Other** → leave Build Command empty → Deploy. Or from a terminal: `npx vercel --prod`.
+- **Netlify:** *Add new site → Import from Git* → Build command empty, Publish directory `.` → Deploy. Or drag the folder onto app.netlify.com/drop.
+- **Cloudflare Pages:** connect the repo → Framework **None**, Build command empty, Output directory `/`.
+- **GitHub Pages:** *Settings → Pages* → Deploy from branch `main`, folder `/ (root)`.
+- **Anything else** (S3, Firebase Hosting, nginx, a USB stick): copy the folder. `index.html` also opens straight from disk.
+
+All asset paths are relative, so the site works at a domain root or under a sub-path.
+
 ## Demo flow (about 5 minutes)
 1. **Guided demo** button (top bar) walks the whole loop.
 2. **Sign in** as *Asha · Analyst* → **Connect** opens the top open alert → **Run agents** → record a verdict.
