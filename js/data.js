@@ -127,13 +127,49 @@ FT.generate = function (seed) {
       const st = Math.min(H - 1, s + 1 + r.int(3));
       pending.push({ step: st, mule, amount: tx[tx.length - 1].amount * 0.98, d });
     }
-    // pattern B (new tactic from tacticDay) = daytime smurfing: several small transfers to different mules
-    if (day >= C.tacticDay && hr >= 9 && hr <= 20 && r() < 0.11) {
-      const v = pickCust(), d = r() < 0.7 ? accounts[v.account].devices[0] : r.pick(fraudDevices), k = 3 + r.int(3); // scam: victim pays from own phone
-      for (let j = 0; j < k; j++) push(s, 'TRANSFER', accounts[v.account].balance * (0.08 + 0.1 * r()), v.account, r.pick(mules), d, 1, 'Smurfing');
+    // pattern B (emerges slowly, dominant from tacticDay) = daytime smurfing: several small transfers to different mules
+    if (day >= C.tacticDay ? hr >= 9 && hr <= 20 && r() < 0.11 : hr === 14 && day % 3 === 1) { // emerging: rare before tacticDay, common after
+      const v = pickCust(), d = r() < 0.5 ? accounts[v.account].devices[0] : r.pick(fraudDevices), k = 3 + r.int(3); // scam: victim pays from own phone
+      for (let j = 0; j < k; j++) push(s, 'TRANSFER', accounts[v.account].balance * (0.08 + 0.1 * r()), v.account, mules[r.int(8)], d, 1, 'Smurfing'); // ring funnels into 8 collection accounts
     }
     for (let i = pending.length - 1; i >= 0; i--) if (pending[i].step === s) { const p = pending[i]; push(s, 'CASH_OUT', p.amount, p.mule, 'ATM' + (100 + r.int(40)), p.d, 1, 'Mule-cashout'); pending.splice(i, 1); }
   }
   return { customers, accounts, devices, merchants, kyc, tx, mules };
 };
 
+
+// Load a real PaySim-format CSV (step,type,amount,nameOrig,oldbalanceOrg,...,nameDest,...,isFraud).
+// PaySim has no devices, KYC or mules, so those are synthesised per account and labelled as such in the UI.
+// shortcut: rows are capped (maxRows) to keep the browser responsive; use a server pipeline for the full 6.3M-row file.
+FT.parsePaySim = function (text, maxRows) {
+  maxRows = maxRows || 150000;
+  const lines = text.split(/\r?\n/), head = lines[0].split(',').map((h) => h.trim().replace(/"/g, ''));
+  const col = (n) => head.findIndex((h) => h.toLowerCase() === n.toLowerCase());
+  const ix = { step: col('step'), type: col('type'), amount: col('amount'), from: col('nameOrig'), old: col('oldbalanceOrg'), to: col('nameDest'), fraud: col('isFraud') };
+  const missing = Object.entries(ix).filter(([, v]) => v < 0).map(([k]) => k);
+  if (missing.length) throw new Error('Not a PaySim-format CSV. Missing columns: ' + missing.join(', '));
+  const r = FT.rng(99), accounts = {}, devices = {}, customers = [], merchants = {}, tx = [];
+  const TYPES = { PAYMENT: 1, TRANSFER: 1, CASH_OUT: 1, DEBIT: 1, CASH_IN: 1 };
+  const acct = (name) => {
+    const id = (name[0] === 'M' ? 'M' : 'A') + name.slice(1);
+    if (id[0] === 'M') { merchants[id] = merchants[id] || { id, name: 'Merchant ' + name.slice(1), category: 'Merchant', popularity: 1 }; return id; }
+    if (!accounts[id]) {
+      const d = 'D' + name.slice(1); devices[d] = { id: d, kind: 'synthetic', owners: [id] };
+      accounts[id] = { id, customer: 'C' + name.slice(1), balance: 0, devices: [d], contacts: [] };
+      customers.push({ id: 'C' + name.slice(1), account: id, name: 'Customer ' + name.slice(1), city: '-', phone: '0000000000', email: name + '@mail.test', dob: '1990-01-01', kyc: 'low', segment: 'retail', mule: false, source: 'csv' });
+    }
+    return id;
+  };
+  let skipped = 0;
+  for (let k = 1; k < lines.length && tx.length < maxRows; k++) {
+    if (!lines[k].trim()) continue;
+    const c = lines[k].split(','), type = (c[ix.type] || '').trim(), step = parseInt(c[ix.step], 10) - 1, amount = parseFloat(c[ix.amount]);
+    if (!TYPES[type] || !(step >= 0) || !(amount >= 0)) { skipped++; continue; } // validate untrusted rows
+    const from = acct(c[ix.from].trim()), to = acct(c[ix.to].trim()), fraud = c[ix.fraud].trim() === '1' ? 1 : 0;
+    tx.push({ id: 'T' + String(tx.length + 1).padStart(6, '0'), step, day: Math.floor(step / 24), hour: step % 24, type, amount, from, to, device: accounts[from].devices[0], oldBal: parseFloat(c[ix.old]) || 0, fraud, pattern: '', labelAt: step + (fraud ? 24 + r.int(216) : 48) });
+  }
+  if (tx.length < 500) throw new Error('Too few valid rows (' + tx.length + ').');
+  tx.sort((a, b) => a.step - b.step);
+  const days = tx[tx.length - 1].day + 1;
+  return { data: { customers, accounts, devices, merchants: Object.values(merchants), kyc: customers.slice(0, 3000), tx, mules: [] }, days, skipped };
+};

@@ -27,3 +27,12 @@ for (const [nm, fn] of [['lr', () => FT.trainLR(X, y, tr)], ['boost', () => FT.t
 }
 const er = FT.resolveEntities(data.kyc); console.log('ER pairs', er.length, 'match', er.filter((e) => e.band === 'match').length, 'true-dup found', er.filter((e) => e.a.truth === e.b.id || e.b.truth === e.a.id).length);
 console.log('ALL CHECKS PASSED');
+
+// CSV loader round trip on the bundled PaySim-format sample
+const csv = fs.readFileSync(path.join(__dirname, '../samples/paysim_sample.csv'), 'utf8');
+const parsed = FT.parsePaySim(csv);
+assert(parsed.data.tx.length > 10000 && parsed.days === 30, 'csv parsed');
+assert.throws(() => FT.parsePaySim('a,b\n1,2'), /Missing columns/);
+const P2 = FT.runPipeline(parsed.data);
+console.log('csv pipeline: tx', P2.data.tx.length, 'test PR', P2.evals[P2.champ].test.pr.toFixed(3));
+console.log('CSV CHECKS PASSED');

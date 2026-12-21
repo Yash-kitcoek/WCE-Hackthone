@@ -72,3 +72,88 @@ FT.forceGraph = function (el, g, onPick) {
   el.onmousemove = (ev) => { if (!drag) return; const svg = el.querySelector('svg'), r = svg.getBoundingClientRect(); drag.x = ((ev.clientX - r.left) / r.width) * W; drag.y = ((ev.clientY - r.top) / r.height) * H; draw(); };
   el.onmouseup = el.onmouseleave = () => (drag = null);
 };
+
+// 3D entity graph on canvas: 3D force layout, drag to rotate, wheel to zoom, click to pick. No libraries.
+FT.graph3D = function (el, g, onPick) {
+  cancelAnimationFrame(FT._g3d || 0);
+  const W = el.clientWidth || 700, H = 420, dpr = window.devicePixelRatio || 1;
+  el.innerHTML = `<canvas class="graph" style="cursor:grab" width="${W * dpr}" height="${H * dpr}"></canvas>`;
+  const cv = el.firstChild, cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+  const N = g.nodes.map((n, i) => ({ n, x: Math.cos(i * 2.4) * 80, y: Math.sin(i * 2.4) * 80, z: ((i % 7) - 3) * 25, vx: 0, vy: 0, vz: 0 }));
+  const by = {}; N.forEach((p) => (by[p.n.id] = p));
+  const E = g.edges.map((e) => ({ a: by[e.a], b: by[e.b], e })).filter((e) => e.a && e.b);
+  for (let it = 0; it < 220; it++) {
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const a = N[i], b = N[j], dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d2 = dx * dx + dy * dy + dz * dz + 0.1, f = 600 / d2; a.vx += dx * f; a.vy += dy * f; a.vz += dz * f; b.vx -= dx * f; b.vy -= dy * f; b.vz -= dz * f; }
+    E.forEach(({ a, b }) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, f = (d - 50) * 0.03; a.vx += (dx / d) * f; a.vy += (dy / d) * f; a.vz += (dz / d) * f; b.vx -= (dx / d) * f; b.vy -= (dy / d) * f; b.vz -= (dz / d) * f; });
+    N.forEach((p) => { p.vx -= p.x * 0.01; p.vy -= p.y * 0.01; p.vz -= p.z * 0.01; p.x += p.vx * 0.5; p.y += p.vy * 0.5; p.z += p.vz * 0.5; p.vx *= 0.6; p.vy *= 0.6; p.vz *= 0.6; });
+  }
+  const maxR = Math.max(1, ...N.map((p) => Math.hypot(p.x, p.y, p.z))); N.forEach((p) => { p.x *= 170 / maxR; p.y *= 170 / maxR; p.z *= 170 / maxR; }); // fit to a fixed sphere so nothing passes the camera
+  const col = { account: '#60a5fa', device: '#a78bfa', merchant: '#34d399', other: '#94a3b8' };
+  let yaw = 0.6, pitch = 0.35, zoom = 1.6, auto = true, drag = null, moved = false, proj = [];
+  const mute = getComputedStyle(document.documentElement).getPropertyValue('--mute') || '#8b9bc4';
+  function project(p) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x = p.x * cy - p.z * sy, z1 = p.x * sy + p.z * cy, y = p.y * cp - z1 * sp, z = p.y * sp + z1 * cp;
+    const s = (zoom * 380) / Math.max(80, 380 + z); return { X: W / 2 + x * s, Y: H / 2 + y * s, s, z };
+  }
+  function draw() {
+    if (!cv.isConnected) return;
+    if (auto && !drag) yaw += 0.003;
+    cx.clearRect(0, 0, W, H);
+    proj = N.map((p) => Object.assign(project(p), { p }));
+    E.forEach(({ a, b, e }) => { const A = proj[N.indexOf(a)], B = proj[N.indexOf(b)]; cx.strokeStyle = e.fraud ? 'rgba(248,113,113,.75)' : e.type === 'used' ? 'rgba(167,139,250,.45)' : 'rgba(100,116,139,.5)'; cx.lineWidth = Math.min(3, 0.6 + e.n * 0.3); cx.setLineDash(e.type === 'used' ? [4, 3] : []); cx.beginPath(); cx.moveTo(A.X, A.Y); cx.lineTo(B.X, B.Y); cx.stroke(); });
+    cx.setLineDash([]);
+    proj.slice().sort((a, b) => b.z - a.z).forEach((q) => {
+      const n = q.p.n, r = Math.max(1, (g.root.includes(n.id) ? 9 : n.hub ? 7 : 5.5) * q.s * 0.7);
+      cx.globalAlpha = Math.max(0.35, Math.min(1, 1.2 - q.z / 300));
+      cx.fillStyle = col[n.kind]; cx.beginPath(); cx.arc(q.X, q.Y, r, 0, 7); cx.fill();
+      if (n.mule || g.root.includes(n.id)) { cx.strokeStyle = n.mule ? '#f87171' : '#fbbf24'; cx.lineWidth = 2.5; cx.stroke(); }
+      if (n.hub) { cx.strokeStyle = '#94a3b8'; cx.setLineDash([2, 2]); cx.beginPath(); cx.arc(q.X, q.Y, r + 4, 0, 7); cx.stroke(); cx.setLineDash([]); }
+      if (g.root.includes(n.id) || q.s > 1.9) { cx.fillStyle = mute; cx.font = '10px sans-serif'; cx.textAlign = 'center'; cx.fillText(n.id, q.X, q.Y + r + 11); }
+    });
+    cx.globalAlpha = 1;
+    FT._g3d = requestAnimationFrame(draw);
+  }
+  cv.onmousedown = (e) => { drag = { x: e.clientX, y: e.clientY }; moved = false; cv.style.cursor = 'grabbing'; };
+  cv.onmousemove = (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true; yaw += dx * 0.01; pitch = Math.max(-1.4, Math.min(1.4, pitch + dy * 0.01)); drag = { x: e.clientX, y: e.clientY }; auto = false; };
+  cv.onmouseup = (e) => {
+    cv.style.cursor = 'grab'; drag = null; if (moved) return;
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let best = null; proj.forEach((q) => { const d = Math.hypot(q.X - mx, q.Y - my); if (d < 14 && (!best || d < best.d)) best = { d, q }; });
+    if (best && onPick) onPick(best.q.p.n);
+  };
+  cv.onmouseleave = () => { drag = null; cv.style.cursor = 'grab'; };
+  cv.onwheel = (e) => { e.preventDefault(); zoom = Math.max(0.5, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); };
+  el.onmousedown = el.onmousemove = el.onmouseup = el.onmouseleave = null;
+  draw();
+};
+
+// Landing hero: a slowly rotating 3D network with the four loop stages and pulses travelling around the loop.
+FT.heroLoop = function (cv) {
+  if (!cv) return; cancelAnimationFrame(FT._hero || 0);
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 460, H = cv.clientHeight || 420;
+  cv.width = W * dpr; cv.height = H * dpr; const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+  const r = FT.rng(7), pts = [];
+  for (let i = 0; i < 140; i++) { const u = r() * 2 - 1, th = r() * Math.PI * 2, s = Math.sqrt(1 - u * u), R = 120 + r() * 40; pts.push([R * s * Math.cos(th), R * u, R * s * Math.sin(th), r() < 0.08]); }
+  const links = []; pts.forEach((p, i) => pts.forEach((q, j) => { if (j > i && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 42) links.push([i, j]); }));
+  const stages = [['DETECT', '#3b82f6'], ['CONNECT', '#22d3ee'], ['MONITOR', '#f59e0b'], ['FEEDBACK', '#34d399']].map((s, k) => ({ s: s[0], c: s[1], a: (k / 4) * Math.PI * 2 }));
+  let t = 0;
+  const pr = (x, y, z, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw), X = x * c - z * s, Z = x * s + z * c, Y = y * 0.94 - Z * 0.34, Z2 = y * 0.34 + Z * 0.94, k = 420 / (420 + Z2); return [W / 2 + X * k, H / 2 + Y * k, k, Z2]; };
+  function draw() {
+    if (!cv.isConnected) return;
+    t += 0.004; cx.clearRect(0, 0, W, H);
+    const P2 = pts.map((p) => pr(p[0], p[1], p[2], t));
+    cx.lineWidth = 0.6; links.forEach(([i, j]) => { const a = P2[i], b = P2[j]; cx.strokeStyle = `rgba(96,165,250,${0.08 + 0.18 * Math.min(a[2], b[2]) ** 3})`; cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke(); });
+    P2.forEach((q, i) => { cx.fillStyle = pts[i][3] ? 'rgba(248,113,113,.95)' : `rgba(147,197,253,${0.3 + 0.5 * q[2] ** 2})`; cx.beginPath(); cx.arc(q[0], q[1], (pts[i][3] ? 3 : 1.6) * q[2], 0, 7); cx.fill(); });
+    // loop ring
+    const ring = []; for (let k = 0; k <= 64; k++) { const a = (k / 64) * Math.PI * 2; ring.push(pr(Math.cos(a) * 160, 0, Math.sin(a) * 160, t * 0.6)); }
+    cx.strokeStyle = 'rgba(34,211,238,.35)'; cx.lineWidth = 1.5; cx.beginPath(); ring.forEach((q, k) => (k ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]))); cx.stroke();
+    for (let p = 0; p < 3; p++) { const a = t * 3 + (p * Math.PI * 2) / 3, q = pr(Math.cos(a) * 160, 0, Math.sin(a) * 160, t * 0.6); cx.fillStyle = '#e0f2fe'; cx.shadowColor = '#22d3ee'; cx.shadowBlur = 12; cx.beginPath(); cx.arc(q[0], q[1], 3 * q[2], 0, 7); cx.fill(); cx.shadowBlur = 0; }
+    stages.map((s) => ({ s, q: pr(Math.cos(s.a) * 160, 0, Math.sin(s.a) * 160, t * 0.6) })).sort((a, b) => b.q[3] - a.q[3]).forEach(({ s, q }) => {
+      cx.fillStyle = s.c; cx.shadowColor = s.c; cx.shadowBlur = 18; cx.beginPath(); cx.arc(q[0], q[1], 9 * q[2], 0, 7); cx.fill(); cx.shadowBlur = 0;
+      cx.font = `700 ${Math.round(11 * q[2])}px Manrope, sans-serif`; cx.textAlign = 'center'; cx.fillStyle = `rgba(230,236,255,${0.4 + 0.6 * q[2] ** 2})`; cx.fillText(s.s, q[0], q[1] - 15 * q[2]);
+    });
+    FT._hero = requestAnimationFrame(draw);
+  }
+  draw();
+};

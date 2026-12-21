@@ -1,8 +1,8 @@
 // Orchestrates: data -> features -> time-aware split -> models -> frozen thresholds -> alerts.
 var FT = window.FT || (window.FT = {});
 
-FT.runPipeline = function () {
-  const C = FT.CONFIG, data = FT.generate(), y = data.tx.map((t) => t.fraud), X = FT.buildFeatures(data);
+FT.runPipeline = function (custom) {
+  const C = FT.CONFIG, data = custom || FT.generate(), y = data.tx.map((t) => t.fraud), X = FT.buildFeatures(data);
   const range = (a, b) => data.tx.reduce((acc, t, i) => (t.day >= a && t.day < b && acc.push(i), acc), []);
   const split = { train: range(0, C.trainEnd), val: range(C.trainEnd, C.valEnd), test: range(C.valEnd, C.days) };
   const models = { lr: FT.trainLR(X, y, split.train), boost: FT.trainBoost(X, y, split.train), rules: FT.rulesModel };
@@ -29,7 +29,7 @@ FT.feedbackChallenger = function (P, cutDay, verdicts) {
     if (v && v.verdict !== 'review') { y2[i] = v.verdict === 'suspicious' ? 1 : 0; idx.push(i); }
     else if (t.labelAt <= cutH) idx.push(i); // matured label only; unmatured rows are excluded, not assumed legit
   });
-  const m = FT.trainBoost(P.X, y2, idx); // same family as the champion, so the comparison isolates the effect of newer labels
+  const m = FT.trainBoost(P.X, y2, idx, { weight: (i) => (P.data.tx[i].day >= cutDay - 7 ? 3 : 1) }); // last 7 days weighted x3 to adapt to drift; same family as the champion, so the comparison isolates the effect of newer labels
   const s = P.X.map(m.score), val = idx.filter((i) => P.data.tx[i].day >= cutDay - 5);
   const th = FT.metrics.pickThresholds(s, y2, val, 0.8, 0.9);
   return { model: m, scores: s, th, trainN: idx.length, fromVerdicts: idx.filter((i) => verdicts[P.data.tx[i].id]).length };

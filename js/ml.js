@@ -15,12 +15,16 @@ FT.FEATURES = [
   ['night', 'Night-time (00:00-05:59)'],
   ['amtDev', 'Amount vs sender\'s usual'],
   ['kycHigh', 'High KYC risk customer'],
+  ['passThru', 'Amount vs money just received (24h)'],
+  ['recvSenders', 'Different senders paying receiver (72h)'],
+  ['recvAge', 'How long the receiver has been seen'],
+  ['newRecvBurst', 'New receivers paid by sender (6h)'],
 ];
 
 // Every feature uses only events strictly before the current transaction (no future leakage).
 // Post-transaction balances are never used.
 FT.buildFeatures = function (data) {
-  const devAcc = {}, senderDev = {}, senderRecv = {}, recvIn = {}, senderHist = {}, sAmt = {};
+  const devAcc = {}, senderDev = {}, senderRecv = {}, recvIn = {}, senderHist = {}, sAmt = {}, inflow = {}, firstSeen = {}, newPaid = {};
   const kycOf = {}; data.customers.forEach((c) => (kycOf[c.account] = c.kyc));
   const tx = data.tx, X = new Array(tx.length);
   for (let i = 0; i < tx.length; i++) {
@@ -37,16 +41,25 @@ FT.buildFeatures = function (data) {
     const la = Math.log1p(t.amount);
     const ratio = t.oldBal > 0 ? Math.min(1.5, t.amount / t.oldBal) : 1.5;
     const ext = t.to.startsWith('A');
+    const inf = (inflow[t.from] || []).filter((e) => e[0] > s - 24).reduce((a, e) => a + e[1], 0);
+    const rs72 = new Set(ri.filter((e) => e[0] > s - 72).map((e) => e[1]));
+    const age = firstSeen[t.to] == null ? 0 : s - firstSeen[t.to];
+    const np = (newPaid[t.from] || []).filter((e) => e > s - 6).length;
     X[i] = [la, ratio, ratio > 0.8 ? 1 : 0, t.type === 'TRANSFER' ? 1 : 0, t.type === 'CASH_OUT' ? 1 : 0,
       sd.size > 0 && !sd.has(t.device) ? 1 : 0, Math.log1p(devShare.size - 1),
       ext && sr.size > 0 && !sr.has(t.to) ? 1 : 0, ext ? Math.log1p(fan.size - 1) : 0,
-      Math.log1p(vel), t.hour < 6 ? 1 : 0, st.n > 2 ? la - st.m : 0, kycOf[t.from] === 'high' ? 1 : 0];
+      Math.log1p(vel), t.hour < 6 ? 1 : 0, st.n > 2 ? la - st.m : 0, kycOf[t.from] === 'high' ? 1 : 0,
+      inf > 0 ? Math.min(2, t.amount / inf) : 0, ext ? Math.log1p(rs72.size) : 0, ext ? Math.log1p(age / 24) : 0, Math.log1p(np)];
     // update state AFTER computing features
     dA.push([s, t.from]); if (dA.length > 60) dA.shift();
+    if (ext && sr.size > 0 && !sr.has(t.to)) { const q = (newPaid[t.from] = newPaid[t.from] || []); q.push(s); if (q.length > 20) q.shift(); }
     sd.add(t.device); sr.add(t.to);
     ri.push([s, t.from]); if (ri.length > 60) ri.shift();
     sh.push(s); if (sh.length > 40) sh.shift();
     st.m = (st.m * st.n + la) / (st.n + 1); st.n++;
+    if (firstSeen[t.to] == null) firstSeen[t.to] = s;
+    const into = t.type === 'CASH_IN' ? t.from : ext ? t.to : null;
+    if (into) { const f = (inflow[into] = inflow[into] || []); f.push([s, t.amount]); if (f.length > 30) f.shift(); }
   }
   return X;
 };
@@ -102,7 +115,7 @@ FT.trainBoost = function (X, y, idx, opts) {
   const F = new Array(idx.length).fill(0), stumps = [];
   for (let r = 0; r < rounds; r++) {
     const g = new Array(idx.length), h = new Array(idx.length);
-    for (let n = 0; n < idx.length; n++) { const p = FT.sigmoid(F[n]), cw = Y[n] ? wPos : 1; g[n] = (Y[n] - p) * cw; h[n] = Math.max(1e-6, p * (1 - p) * cw); }
+    for (let n = 0; n < idx.length; n++) { const p = FT.sigmoid(F[n]), cw = (Y[n] ? wPos : 1) * (opts.weight ? opts.weight(idx[n]) : 1); g[n] = (Y[n] - p) * cw; h[n] = Math.max(1e-6, p * (1 - p) * cw); }
     let best = null;
     for (let j = 0; j < d; j++) for (const t of cand[j]) {
       let gl = 0, hl = 0, gr = 0, hr = 0;

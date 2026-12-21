@@ -14,7 +14,7 @@
   <div class="loading" id="loading"><div><div class="spin"></div><b>Running the Drishti pipeline…</b><div class="mute small">Generating synthetic data, building past-only features, training 3 detectors in your browser</div></div></div>
   <div class="app">
     <aside class="side">
-      <div class="brand"><div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M5 23l7-8 5 4 10-12" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>Drishti</b><small>See the whole fraud story</small></div></div>
+      <a class="brand" href="#/home" style="color:inherit;text-decoration:none" title="Home"><div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M5 23l7-8 5 4 10-12" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>Drishti</b><small>See the whole fraud story</small></div></a>
       <nav class="nav" id="nav">
         <a href="#/overview" data-r="overview"><span class="ic">◎</span><div>Overview<small>The closed loop</small></div></a>
         <a href="#/detect" data-r="detect"><span class="ic">⚑</span><div>Detect<small>Alerts &amp; model results</small></div></a>
@@ -28,6 +28,8 @@
     </aside>
     <div class="main">
       <header class="top">
+        <a class="topbrand" href="#/home"><span class="logo"><svg width="16" height="16" viewBox="0 0 32 32"><path d="M5 23l7-8 5 4 10-12" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Drishti</a><span class="sp"></span>
+        <a class="btn sm" href="#/home" title="Back to the landing page">← Site</a>
         <div class="crumb">Detect · Connect · Monitor · Feedback</div>
         <input id="q" type="search" placeholder="Search txn T000123, account A50012…" aria-label="Search" />
         <button class="btn sm" id="tourBtn" title="Guided demo of the full loop">▶ Guided demo</button>
