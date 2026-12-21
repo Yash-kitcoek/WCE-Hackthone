@@ -1,4 +1,6 @@
-# FinTrace: Adaptive Financial Crime Intelligence
+# Drishti (दृष्टि): Adaptive Financial Crime Intelligence
+
+*Drishti* means "sight / vision" in Marathi and Sanskrit. The platform helps an investigator **see** suspicious payments, the connections around them, and change over time, while a human makes every decision.
 
 WCE Hackathon 2027 · PS1. One closed loop: **Detect → Connect → Monitor → Feedback**, with every consequential decision under human oversight.
 

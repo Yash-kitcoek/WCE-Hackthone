@@ -1,4 +1,4 @@
-# FinTrace: Technical Note
+# Drishti: Technical Note
 
 All figures come from the deterministic run (seed 2027). The in-app *Method & limits* page recomputes them live.
 

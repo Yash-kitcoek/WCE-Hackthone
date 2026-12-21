@@ -7,4 +7,4 @@ http.createServer((req, res) => {
   const file = p === root ? path.join(root, 'index.html') : p;
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end('Not found'); } res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' }); res.end(buf); });
-}).listen(port, () => console.log('FinTrace on http://localhost:' + port));
+}).listen(port, () => console.log('Drishti on http://localhost:' + port));

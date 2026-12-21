@@ -1,4 +1,4 @@
-// FinTrace synthetic data generator (PaySim-style schema + KYC, devices, merchants, mules).
+// Drishti synthetic data generator (PaySim-style schema + KYC, devices, merchants, mules).
 // Deterministic: same seed -> same dataset, so every result is reproducible.
 var FT = window.FT || (window.FT = {});
 

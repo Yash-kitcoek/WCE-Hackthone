@@ -1,4 +1,4 @@
-// FinTrace UI: hash router + views. All state lives in memory (pipeline) and localStorage (decisions).
+// Drishti UI: hash router + views. All state lives in memory (pipeline) and localStorage (decisions).
 (function () {
   const S = FT.store, C = FT.CONFIG, M = FT.metrics, D = FT.drift, ch = FT.chart;
   const $ = (s) => document.querySelector(s), view = $('#view');
@@ -382,7 +382,7 @@
 
   // ---------- router ----------
   const tourSteps = [
-    ['#/overview', 'The loop', 'FinTrace connects four steps: detect, connect, monitor, feedback. The banner already reports a monitoring signal, phrased as a reason to look.'],
+    ['#/overview', 'The loop', 'Drishti connects four steps: detect, connect, monitor, feedback. The banner already reports a monitoring signal, phrased as a reason to look.'],
     ['#/detect', '1 · Detect', 'Three detectors trained on days 1-14, thresholds frozen on days 15-21, judged on days 22-30. See the confusion matrix, PR curves and the ranked alert queue.'],
     ['#/case', '2 · Connect', 'The top open alert: facts, exact reasons, linked records in time order and a multi-hop entity graph. Press "Run agents" for an evidence summary, then record a verdict.'],
     ['#/monitor', '3 · Monitor', 'Window A (before) vs B (after day 21): PSI/KS on a feature, alert rate and matured-label performance, plus formal detectors and a seasonality check.'],
@@ -438,7 +438,7 @@
     if (act === 'tour') tour(0);
     if (act === 'signin') signIn();
     if (act === 'pg') { st.page += +b.dataset.d; rerender(); }
-    if (act === 'csv') { const lv = S.latestVerdicts(); download('fintrace_alerts.csv', 'txn_id,time,type,amount,from,to,device,score,band,verdict\n' + alerts().map((a) => { const t = P.data.tx[a.i]; return [t.id, when(t), t.type, t.amount, t.from, t.to, t.device, a.score.toFixed(5), a.band, lv[t.id] ? lv[t.id].verdict : ''].join(','); }).join('\n'), 'text/csv'); }
+    if (act === 'csv') { const lv = S.latestVerdicts(); download('drishti_alerts.csv', 'txn_id,time,type,amount,from,to,device,score,band,verdict\n' + alerts().map((a) => { const t = P.data.tx[a.i]; return [t.id, when(t), t.type, t.amount, t.from, t.to, t.device, a.score.toFixed(5), a.band, lv[t.id] ? lv[t.id].verdict : ''].join(','); }).join('\n'), 'text/csv'); }
     if (act === 'vsel') { st.verdictSel = b.dataset.v; const note = $('#vnote') && $('#vnote').value; rerender(); if (note) $('#vnote').value = note; }
     if (act === 'vsave') {
       if (!S.can('verdict')) return signIn();
@@ -454,8 +454,8 @@
       pick.forEach((a) => { const truth = P.y[a.i], u = r(); const v = u < 0.1 ? 'review' : u < 0.95 ? (truth ? 'suspicious' : 'legit') : truth ? 'legit' : 'suspicious'; S.addVerdict(P.data.tx[a.i].id, v, 'Simulated reviewer (85% accurate)', 'simulated'); });
       S.audit('simulate', `${pick.length} simulated reviewer verdicts added`); FT.toast(`${pick.length} simulated verdicts added (marked "simulated")`, 'ok'); rerender();
     }
-    if (act === 'exportlog') download('fintrace_verdicts.json', JSON.stringify(S.s.verdicts, null, 2));
-    if (act === 'exportaudit') download('fintrace_audit.json', JSON.stringify({ audit: S.s.audit, versions: S.s.versions, proposals: S.s.proposals }, null, 2));
+    if (act === 'exportlog') download('drishti_verdicts.json', JSON.stringify(S.s.verdicts, null, 2));
+    if (act === 'exportaudit') download('drishti_audit.json', JSON.stringify({ audit: S.s.audit, versions: S.s.versions, proposals: S.s.proposals }, null, 2));
     if (act === 'labreset') { st.lab.medium = P.th[st.lab.model].medium; st.lab.high = P.th[st.lab.model].high; rerender(); }
     if (act === 'propose' || act === 'proposefb') {
       if (!S.can('propose')) return signIn();
@@ -524,7 +524,7 @@
       P = FT.runPipeline();
       P.data.customers.forEach((c) => (custByAcct[c.account] = c));
       initVersions();
-      console.info(`FinTrace pipeline ready in ${Math.round(performance.now() - t0)} ms`);
+      console.info(`Drishti pipeline ready in ${Math.round(performance.now() - t0)} ms`);
       $('#loading').remove(); render();
     } catch (err) { console.error(err); $('#loading').innerHTML = `<div><b>Pipeline failed</b><div class="mute">${esc(err.message)}</div></div>`; }
   }, 30);

@@ -10,7 +10,7 @@ FT.hash = function (str) { // cyrb53: fast non-cryptographic hash, enough to sho
 };
 
 FT.store = {
-  KEY: 'fintrace.v2',
+  KEY: 'drishti.v1',
   s: null,
   load() {
     try { this.s = JSON.parse(localStorage.getItem(this.KEY)); } catch (e) { this.s = null; }
