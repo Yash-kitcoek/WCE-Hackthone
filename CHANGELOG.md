@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0
+Standalone front page at / with its own header, live walk-through of one payment, scenarios you can load in one click, results, roles, features and questions.
+
 ## 1.2.0
 Sidebar with detector health, late labels, pending approvals and open alerts. Fuller home page with a live alert, results, roles and questions. Alert picker on the case page, precision and recall at High for every detector, a train-vs-test preset, and exact before-and-after numbers in the monitor reading.
 
