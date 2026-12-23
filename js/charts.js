@@ -15,7 +15,7 @@ FT.chart = {
     const bw = (iw / n) * 0.7 / o.bars.length;
     o.bars.forEach((b, bi) => b.values.forEach((v, i) => (s += `<rect x="${x(i) - (iw / n) * 0.35 + bi * bw}" y="${yb(v)}" width="${bw}" height="${Math.max(0, T + ih - yb(v))}" rx="2" fill="${b.color}" opacity=".75"><title>${o.labels[i]} · ${b.name}: ${v.toLocaleString()}</title></rect>`)));
     o.lines.forEach((l) => { s += `<polyline fill="none" stroke="${l.color}" stroke-width="2.2" ${l.dash ? 'stroke-dasharray="5 4"' : ''} points="${l.values.map((v, i) => x(i) + ',' + yl(v)).join(' ')}"/>`; l.values.forEach((v, i) => (s += `<circle cx="${x(i)}" cy="${yl(v)}" r="2.6" fill="${l.color}"><title>${o.labels[i]} · ${l.name}: ${(o.fmtR || ((z) => z.toFixed(3)))(v)}</title></circle>`)); });
-    (o.marks || []).forEach((m) => (s += `<line x1="${x(m.at)}" x2="${x(m.at)}" y1="${T}" y2="${T + ih}" stroke="#f59e0b" stroke-width="2" stroke-dasharray="3 3"/><text x="${x(m.at) + 4}" y="${T + ih - 6}" class="cl" fill="#f59e0b">${m.label}</text>`));
+    (o.marks || []).forEach((m) => (s += `<line x1="${x(m.at)}" x2="${x(m.at)}" y1="${T}" y2="${T + ih}" stroke="#d9822b" stroke-width="2" stroke-dasharray="3 3"/><text x="${x(m.at) + 4}" y="${T + 10}" class="cl" fill="#9c4a00">${m.label}</text>`));
     o.labels.forEach((lb, i) => { if (n < 16 || i % Math.ceil(n / 15) === 0) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="cl">${lb}</text>`; });
     return s + '</svg>' + FT.chart.legend([...o.bars, ...o.lines]);
   },
@@ -26,8 +26,8 @@ FT.chart = {
     const m = Math.max(...o.a, ...o.b, 1e-9), bw = iw / n;
     let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Distribution in window A and window B">`;
     for (let k = 0; k <= 3; k++) { const yy = T + ih - (k / 3) * ih; s += `<line x1="${L}" x2="${L + iw}" y1="${yy}" y2="${yy}" class="grid"/><text x="${L - 4}" y="${yy + 4}" text-anchor="end" class="cl">${Math.round((m * k * 100) / 3)}%</text>`; }
-    o.a.forEach((v, i) => (s += `<rect x="${L + i * bw + 2}" y="${T + ih - (v / m) * ih}" width="${bw / 2 - 2}" height="${(v / m) * ih}" fill="${o.ca || '#60a5fa'}" rx="2"><title>${o.labels[i]} · A ${(v * 100).toFixed(1)}%</title></rect>`));
-    o.b.forEach((v, i) => (s += `<rect x="${L + i * bw + bw / 2}" y="${T + ih - (v / m) * ih}" width="${bw / 2 - 2}" height="${(v / m) * ih}" fill="${o.cb || '#f472b6'}" rx="2"><title>${o.labels[i]} · B ${(v * 100).toFixed(1)}%</title></rect>`));
+    o.a.forEach((v, i) => (s += `<rect x="${L + i * bw + 2}" y="${T + ih - (v / m) * ih}" width="${bw / 2 - 2}" height="${(v / m) * ih}" fill="${o.ca || "#7a2e62"}" rx="2"><title>${o.labels[i]} · A ${(v * 100).toFixed(1)}%</title></rect>`));
+    o.b.forEach((v, i) => (s += `<rect x="${L + i * bw + bw / 2}" y="${T + ih - (v / m) * ih}" width="${bw / 2 - 2}" height="${(v / m) * ih}" fill="${o.cb || "#d9822b"}" rx="2"><title>${o.labels[i]} · B ${(v * 100).toFixed(1)}%</title></rect>`));
     o.labels.forEach((lb, i) => (s += `<text x="${L + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle" class="cl">${lb}</text>`));
     return s + '</svg>';
   },
@@ -125,35 +125,5 @@ FT.graph3D = function (el, g, onPick) {
   cv.onmouseleave = () => { drag = null; cv.style.cursor = 'grab'; };
   cv.onwheel = (e) => { e.preventDefault(); zoom = Math.max(0.5, Math.min(5, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); };
   el.onmousedown = el.onmousemove = el.onmouseup = el.onmouseleave = null;
-  draw();
-};
-
-// Landing hero: a slowly rotating 3D network with the four loop stages and pulses travelling around the loop.
-FT.heroLoop = function (cv) {
-  if (!cv) return; cancelAnimationFrame(FT._hero || 0);
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 460, H = cv.clientHeight || 420;
-  cv.width = W * dpr; cv.height = H * dpr; const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
-  const r = FT.rng(7), pts = [];
-  for (let i = 0; i < 140; i++) { const u = r() * 2 - 1, th = r() * Math.PI * 2, s = Math.sqrt(1 - u * u), R = 120 + r() * 40; pts.push([R * s * Math.cos(th), R * u, R * s * Math.sin(th), r() < 0.08]); }
-  const links = []; pts.forEach((p, i) => pts.forEach((q, j) => { if (j > i && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 42) links.push([i, j]); }));
-  const stages = [['DETECT', '#3b82f6'], ['CONNECT', '#22d3ee'], ['MONITOR', '#f59e0b'], ['FEEDBACK', '#34d399']].map((s, k) => ({ s: s[0], c: s[1], a: (k / 4) * Math.PI * 2 }));
-  let t = 0;
-  const pr = (x, y, z, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw), X = x * c - z * s, Z = x * s + z * c, Y = y * 0.94 - Z * 0.34, Z2 = y * 0.34 + Z * 0.94, k = 420 / (420 + Z2); return [W / 2 + X * k, H / 2 + Y * k, k, Z2]; };
-  function draw() {
-    if (!cv.isConnected) return;
-    t += 0.004; cx.clearRect(0, 0, W, H);
-    const P2 = pts.map((p) => pr(p[0], p[1], p[2], t));
-    cx.lineWidth = 0.6; links.forEach(([i, j]) => { const a = P2[i], b = P2[j]; cx.strokeStyle = `rgba(96,165,250,${0.08 + 0.18 * Math.min(a[2], b[2]) ** 3})`; cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke(); });
-    P2.forEach((q, i) => { cx.fillStyle = pts[i][3] ? 'rgba(248,113,113,.95)' : `rgba(147,197,253,${0.3 + 0.5 * q[2] ** 2})`; cx.beginPath(); cx.arc(q[0], q[1], (pts[i][3] ? 3 : 1.6) * q[2], 0, 7); cx.fill(); });
-    // loop ring
-    const ring = []; for (let k = 0; k <= 64; k++) { const a = (k / 64) * Math.PI * 2; ring.push(pr(Math.cos(a) * 160, 0, Math.sin(a) * 160, t * 0.6)); }
-    cx.strokeStyle = 'rgba(34,211,238,.35)'; cx.lineWidth = 1.5; cx.beginPath(); ring.forEach((q, k) => (k ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]))); cx.stroke();
-    for (let p = 0; p < 3; p++) { const a = t * 3 + (p * Math.PI * 2) / 3, q = pr(Math.cos(a) * 160, 0, Math.sin(a) * 160, t * 0.6); cx.fillStyle = '#e0f2fe'; cx.shadowColor = '#22d3ee'; cx.shadowBlur = 12; cx.beginPath(); cx.arc(q[0], q[1], 3 * q[2], 0, 7); cx.fill(); cx.shadowBlur = 0; }
-    stages.map((s) => ({ s, q: pr(Math.cos(s.a) * 160, 0, Math.sin(s.a) * 160, t * 0.6) })).sort((a, b) => b.q[3] - a.q[3]).forEach(({ s, q }) => {
-      cx.fillStyle = s.c; cx.shadowColor = s.c; cx.shadowBlur = 18; cx.beginPath(); cx.arc(q[0], q[1], 9 * q[2], 0, 7); cx.fill(); cx.shadowBlur = 0;
-      cx.font = `700 ${Math.round(11 * q[2])}px Manrope, sans-serif`; cx.textAlign = 'center'; cx.fillStyle = `rgba(230,236,255,${0.4 + 0.6 * q[2] ** 2})`; cx.fillText(s.s, q[0], q[1] - 15 * q[2]);
-    });
-    FT._hero = requestAnimationFrame(draw);
-  }
   draw();
 };

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.0
+New look: eye logo, light plum and saffron theme, menu across the top, and a landing page chart of frauds caught and missed each day.
+
 ## 1.0.0
 **New:** scenario lab; adjusted p-values and a "not enough evidence" reading; proof on every graph link; case export; challenger with separate training, calibration and holdout days; approval steps with rollback; traced investigation steps; demo reset; browser tests.
 

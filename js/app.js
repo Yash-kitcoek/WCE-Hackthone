@@ -101,7 +101,7 @@
         ${[['01 · DETECT', 'Flag it', 'Score every transaction with a time-aware model. Ranked alerts say why they fired.', 'detect'], ['02 · CONNECT', 'Trace it', 'Linked accounts, receivers and devices in time order, multi-hop graph, evidence agents.', 'case'], ['03 · MONITOR', 'Watch for change', 'Two windows, PSI/KS, matured-label performance, formal drift detectors, seasonality.', 'monitor'], ['04 · FEEDBACK', 'Learn from people', 'Append-only verdicts, threshold lab, feedback-informed challenger, four-eyes approval.', 'feedback']].map(([n, h, p, r]) => `<a class="card" href="#/${r}" style="color:inherit;text-decoration:none"><div class="loop"><div><div class="n">${n}</div><h3>${h}</h3><div class="mute small">${p}</div></div></div></a>`).join('')}
       </div>
       <div class="card" style="margin-top:14px"><h3>Daily volume, alert rate and matured fraud rate <span class="chip">active v#${v.v}</span></h3>
-        ${ch.combo({ labels: days.map((_, d) => 'D' + (d + 1)), bars: [{ name: 'Transactions', values: days.map((d) => d.n), color: '#3b82f6' }], lines: [{ name: 'Alert rate', values: days.map((d) => d.al / d.n), color: '#f59e0b' }, { name: 'Matured fraud rate', values: days.map((d) => (d.mat ? d.fr / d.mat : 0)), color: '#f87171', dash: 1 }], bands: [{ from: 0, to: C.trainEnd, label: 'train', color: '#64748b' }, { from: C.trainEnd, to: C.valEnd, label: 'validation', color: '#22d3ee' }, { from: C.valEnd, to: C.days, label: 'test (live)', color: '#f472b6' }], fmtR: (z) => pct(z, 1) })}
+        ${ch.combo({ labels: days.map((_, d) => 'D' + (d + 1)), bars: [{ name: 'Transactions', values: days.map((d) => d.n), color: '#b58aa8' }], lines: [{ name: 'Alert rate', values: days.map((d) => d.al / d.n), color: '#d9822b' }, { name: 'Matured fraud rate', values: days.map((d) => (d.mat ? d.fr / d.mat : 0)), color: '#f87171', dash: 1 }], bands: [{ from: 0, to: C.trainEnd, label: 'train', color: '#64748b' }, { from: C.trainEnd, to: C.valEnd, label: 'validation', color: '#b58aa8' }, { from: C.valEnd, to: C.days, label: 'test (live)', color: '#d9822b' }], fmtR: (z) => pct(z, 1) })}
         <p class="small mute">${scenarioNote()} The newest fraud labels have not arrived yet, so the dashed line drops at the end. That is missing data, not less fraud.</p>
       </div>
       <div class="grid g3" style="margin-top:14px">
@@ -131,7 +131,7 @@
     const per = 25, pages = Math.max(1, Math.ceil(rows.length / per)); st.page = Math.min(st.page, pages - 1);
     const pageRows = rows.slice(st.page * per, st.page * per + per);
     const keys = ['lr', 'boost', 'rules'];
-    const imp = mo.model.kind === 'lr' ? mo.model.w.map((w, j) => ({ label: FT.FEATURES[j][1], value: w, color: w > 0 ? '#f87171' : '#34d399' })) : FT.FEATURES.map((f, j) => { let s = 0; P.split.val.forEach((i) => { const e = mo.model.explain(P.X[i]); s += Math.abs(e[j].c); }); return { label: f[1], value: s / P.split.val.length, color: '#60a5fa' }; });
+    const imp = mo.model.kind === 'lr' ? mo.model.w.map((w, j) => ({ label: FT.FEATURES[j][1], value: w, color: w > 0 ? '#f87171' : '#34d399' })) : FT.FEATURES.map((f, j) => { let s = 0; P.split.val.forEach((i) => { const e = mo.model.explain(P.X[i]); s += Math.abs(e[j].c); }); return { label: f[1], value: s / P.split.val.length, color: '#7a2e62' }; });
     imp.sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
     return header('Detect', `Three detectors are trained on days 1-${C.trainEnd} only, with thresholds frozen on the validation window (days ${C.trainEnd + 1}-${C.valEnd}): <b>High</b> = precision ≥ 80%, <b>Medium</b> = recall ≥ 90%. They are then judged out-of-sample on days ${C.valEnd + 1}-${C.days}.`, `<button class="btn sm" data-act="csv">⇩ Export alerts CSV</button>`) +
       `<div class="card"><h3>Model comparison (champion vs challengers)</h3><div class="tw"><table><tr><th>Model</th><th>Val PR-AUC</th><th>Test PR-AUC</th><th>Test ROC-AUC</th><th>Test precision @Med</th><th>Test recall @Med</th><th>Test F1</th><th>Alerts / 1k</th><th>Targets on validation</th></tr>
@@ -140,7 +140,7 @@
         <p class="small mute">"PR-AUC" here is Average Precision, and payments with the same score count as one group, so row order never matters. Models and thresholds only used labels that had arrived by day ${C.valEnd}. The test columns use every label, including ones that arrive later; the Monitor page uses only labels that have arrived. ${FT.CUSTOM ? '' : scenarioNote()}</p></div>
       <div class="card" style="margin-top:14px"><h3>Confusion matrices · ${modelName(v.model)} v#${v.v}</h3><div class="grid g3">${cmHtml(evalOn(mo.scores, v.medium, P.fit.val), 'Validation @ Medium (' + v.medium.toFixed(4) + ')')}${cmHtml(evalOn(mo.scores, v.medium, P.split.test), 'Test @ Medium (' + v.medium.toFixed(4) + ')')}${cmHtml(evalOn(mo.scores, v.high, P.split.test), 'Test @ High (' + v.high.toFixed(4) + ')')}</div><p class="small mute">Medium catches more fraud with more false alerts; High gives fewer, surer alerts. Test numbers are reported, never tuned on.</p></div>
       <div class="grid g2" style="margin-top:14px">
-        <div class="card"><h3>Precision-recall curves (test)</h3>${ch.xy({ xl: 'Recall', yl: 'Precision', series: keys.map((k, n) => ({ name: modelName(k), color: ['#60a5fa', '#f472b6', '#fbbf24'][n], pts: M.prCurve(P.scores[k], P.y, P.split.test) })) })}</div>
+        <div class="card"><h3>Precision-recall curves (test)</h3>${ch.xy({ xl: 'Recall', yl: 'Precision', series: keys.map((k, n) => ({ name: modelName(k), color: ['#7a2e62', '#d9822b', '#fbbf24'][n], pts: M.prCurve(P.scores[k], P.y, P.split.test) })) })}</div>
         <div class="card"><h3>What drives the active model</h3>${ch.hbars(imp.slice(0, 8), (z) => z.toFixed(2))}<p class="small mute">${mo.model.kind === 'lr' ? 'Standardised coefficients: red raises risk, green lowers it.' : 'Mean absolute contribution on validation.'}</p></div>
       </div>
       <div class="card" style="margin-top:14px"><h3>Alert queue <span class="chip">${rows.length} of ${A.length}</span></h3>
@@ -187,7 +187,7 @@
           <div><small>Receiver first seen</small><b>${recvFirst ? when(recvFirst) : '—'}</b></div><div><small>Senders who paid receiver (ever)</small><b>${recvSenders}</b></div>
           <div><small>Accounts on this device (ever)</small><b>${devAccounts}</b></div><div><small>Sender profile (synthetic)</small><b>${cs ? cs.segment + ' · KYC ' + cs.kyc : '—'}</b></div>
         </div>
-        <h3 style="margin-top:14px">Why this payment scored high</h3>${R.length ? ch.hbars(R.map((r) => ({ label: r.label, value: r.c, color: '#f59e0b' })), (z) => '+' + z.toFixed(2)) : '<p class="mute">No strong drivers.</p>'}
+        <h3 style="margin-top:14px">Why this payment scored high</h3>${R.length ? ch.hbars(R.map((r) => ({ label: r.label, value: r.c, color: '#d9822b' })), (z) => '+' + z.toFixed(2)) : '<p class="mute">No strong drivers.</p>'}
         <p class="small mute">${mo.model.kind === 'lr' ? 'Contribution = coefficient × standardised value (exact for this model).' : mo.model.kind === 'boost' ? 'Contribution = sum of stump outputs on each feature (exact for this model).' : 'Rule points that fired.'}</p></div>
         <div class="card"><h3>Record a verdict</h3>
           ${S.can('verdict') ? `<div class="row">${[['suspicious', 'Suspicious', 'bad'], ['legit', 'Likely legitimate', 'ok'], ['review', 'Needs review', 'warn']].map(([k, l, c]) => `<button class="btn vbtn ${st.verdictSel === k ? 'sel ' + c : ''}" data-act="vsel" data-v="${k}">${l}</button>`).join('')}</div>
@@ -297,13 +297,13 @@
           ${line('Payments', (x) => x.n.toLocaleString())}${line('Labels arrived / still waiting', (x) => x.matured.toLocaleString() + ' / ' + x.pending.toLocaleString())}${line('Confirmed fraud', (x) => x.positives)}${line('Fraud share of arrived labels', (x) => pct(x.prevalence, 2))}${line('Alert rate', (x) => pct(x.alert[0], 2))}${line('Mean amount', (x) => money(x.amount))}</table>
           <p class="small mute">Labels that have not arrived are left out, not counted as legitimate. Move the label clock on the Feedback page to see late ones arrive.</p></div>
         <div class="card"><h3>Performance on arrived labels ${r.enough ? '' : '<span class="chip warn">too few frauds to compare</span>'}</h3>
-          <div class="grid g2"><div><b>Recall</b><div class="small mute">A</div>${ciBar(r.a.recall, '#60a5fa')}<div class="small mute">B</div>${ciBar(r.b.recall, '#f472b6')}</div><div><b>Precision</b><div class="small mute">A</div>${ciBar(r.a.precision, '#60a5fa')}<div class="small mute">B</div>${ciBar(r.b.precision, '#f472b6')}</div></div>
+          <div class="grid g2"><div><b>Recall</b><div class="small mute">A</div>${ciBar(r.a.recall, '#7a2e62')}<div class="small mute">B</div>${ciBar(r.b.recall, '#d9822b')}</div><div><b>Precision</b><div class="small mute">A</div>${ciBar(r.a.precision, '#7a2e62')}<div class="small mute">B</div>${ciBar(r.b.precision, '#d9822b')}</div></div>
           <table style="margin-top:8px"><tr><th></th><th>A</th><th>B</th></tr>${line('PR-AUC (average precision)', (x) => x.ap.toFixed(3))}${line('F1', (x) => x.c.f1.toFixed(2))}${line('Fraud caught / missed', (x) => x.c.tp + ' / ' + x.c.fn)}${line('False alerts / correctly cleared', (x) => x.c.fp + ' / ' + x.c.tn.toLocaleString())}</table></div>
       </div>
       <div class="card" style="margin-top:14px"><h3>Which inputs moved</h3><div class="tw"><table><tr><th>Input</th><th>PSI</th><th>KS distance</th><th>p-value</th><th>Adjusted p</th><th>Mean A → B</th><th>Reading</th></tr>
         ${r.feats.map((x) => `<tr class="${x.k ? 'click' : ''} ${x.k === F.k ? 'hl' : ''}" ${x.k ? `data-act="pickfeat" data-f="${x.k}"` : ''}><td><b>${x.name}</b></td><td>${x.psi.toFixed(3)}</td><td>${x.k ? x.d.toFixed(3) : '–'}</td><td>${x.k ? pv(x.p) : '–'}</td><td>${x.k ? pv(x.q) : '–'}</td><td>${x.k ? fmtN(x.ma) + ' → ' + fmtN(x.mb) : '–'}</td><td>${chip(x)}</td></tr>`).join('')}</table></div>
         <p class="small mute">Testing nine inputs at once would raise false alarms, so p-values are adjusted (Benjamini-Hochberg). With thousands of payments even tiny changes look significant, so an input is flagged only when the adjusted p is below 0.05 <b>and</b> PSI or KS distance reaches 0.1. That 0.1 is a common rule of thumb, not a law. The model score is shown for context and never counts as an input. Click a row to see its distribution.</p>
-        <h3>${F.name}</h3>${ch.hist({ a: F.bins.pa, b: F.bins.pb, labels })}${ch.legend([{ name: `A: days ${m.a0 + 1}-${m.a1}`, color: '#60a5fa' }, { name: `B: days ${m.b0 + 1}-${m.b1}`, color: '#f472b6' }])}</div>
+        <h3>${F.name}</h3>${ch.hist({ a: F.bins.pa, b: F.bins.pb, labels })}${ch.legend([{ name: `A: days ${m.a0 + 1}-${m.a1}`, color: '#7a2e62' }, { name: `B: days ${m.b0 + 1}-${m.b1}`, color: '#d9822b' }])}</div>
       <div class="grid g2" style="margin-top:14px">
         <div class="card"><h3>Is it a harmless change? By payment type</h3><div class="tw"><table><tr><th>Type</th><th>Share A → B</th><th>Mean amount A → B</th><th>Amount PSI</th><th>Matured fraud rate A → B</th></tr>
           ${types.map((x) => `<tr><td><b>${x.ty}</b></td><td>${pct(x.sa)} → ${pct(x.sb)}</td><td>${money(x.ma)} → ${money(x.mb)}</td><td><span class="chip ${D.psiBand(x.psi)[1]}">${x.psi.toFixed(3)}</span></td><td>${pct(x.fa, 2)} → ${pct(x.fb, 2)}</td></tr>`).join('')}</table></div>
@@ -313,7 +313,7 @@
           <p class="small mute">Weekends are busier, so raw counts mislead when the two windows hold different weekdays. A lift across every payment type points to a season; a lift only in transfers to new receivers does not. Thirty simulated days cannot show yearly seasons.</p></div>
       </div>
       <div class="card" style="margin-top:14px"><h3>When did it change? Daily screening <span class="chip">rough signals, not proof</span></h3>
-        ${ch.combo({ labels: days.map((_, d) => 'D' + (d + 1)), bars: [{ name: 'Transactions', values: days.map((d) => d.n), color: '#3b82f6' }], lines: [{ name: 'Alert rate', values: days.map((d) => d.al / d.n), color: '#f59e0b' }], marks, fmtR: (z) => pct(z, 1), h: 200 })}
+        ${ch.combo({ labels: days.map((_, d) => 'D' + (d + 1)), bars: [{ name: 'Transactions', values: days.map((d) => d.n), color: '#b58aa8' }], lines: [{ name: 'Alert rate', values: days.map((d) => d.al / d.n), color: '#d9822b' }], marks, fmtR: (z) => pct(z, 1), h: 200 })}
         <div class="tw"><table><tr><th>Series</th><th>Change point</th><th>Before → after</th><th>Shape</th><th>Page-Hinkley alarms</th><th>Weekly pattern (lag-7 autocorr.)</th></tr>
         ${series.map((x) => `<tr><td><b>${x.name}</b></td><td>${x.cp.kind === 'none' ? '—' : 'D' + (x.cp.t + 1) + ' (t=' + x.cp.stat.toFixed(1) + ')'}</td><td>${x.cp.kind === 'none' ? '—' : x.fmt(x.cp.before) + ' → ' + x.fmt(x.cp.after)}</td><td><span class="chip ${x.cp.kind === 'none' ? 'ok' : 'warn'}">${x.cp.kind}</span></td><td>${x.ph.length ? x.ph.map((p) => 'D' + (p.t + 1) + (p.dir === 'up' ? '↑' : '↓')).join(', ') : 'none'}</td><td>${x.cp.ac7.toFixed(2)} ${x.cp.recurring ? '<span class="chip info">recurring</span>' : ''}</td></tr>`).join('')}</table></div>
         <p class="small mute">Change-point search and Page-Hinkley point at days worth a look; they are not significance tests. Sudden: a step fits better than a straight line. Gradual: a line fits as well. Recurring: the series repeats weekly. The fraud series stops where labels have not arrived.</p></div>
@@ -489,6 +489,11 @@
     document.body.appendChild(el);
   }
   // ---------- LANDING ----------
+  // Validation and test days only: the model never trained on them
+  function catchChart() {
+    const s = P.scores[P.champ], m = P.th[P.champ].medium, days = Array.from({ length: C.days - C.trainEnd }, (_, k) => C.trainEnd + k), count = (d, hit) => P.data.tx.reduce((a, t, i) => a + (t.day === d && P.y[i] && (s[i] >= m) === hit ? 1 : 0), 0);
+    return ch.combo({ title: 'Frauds caught and missed per day', w: 620, h: 300, labels: days.map((d) => d + 1), bars: [{ name: 'Caught', values: days.map((d) => count(d, true)), color: '#7a2e62' }, { name: 'Missed', values: days.map((d) => count(d, false)), color: '#e0913a' }], lines: [], marks: FT.CUSTOM || changeDay() < C.trainEnd ? [] : [{ at: changeDay() - C.trainEnd, label: 'change' }] });
+  }
   function vHome() {
     const e = P.evals, c = P.champ, fr = P.y.reduce((a, b) => a + b, 0);
     const steps = [
@@ -503,7 +508,7 @@
         <p class="lead">Drishti (दृष्टि, "sight") helps a fraud team spot risky payments, follow the money, tell a busy season from a new scam, and improve the detector with a person in charge of every change.</p>
         <div class="row"><a class="btn pri" href="#/overview">Open the app →</a><button class="btn" data-act="tour">▶ Guided demo</button><a class="btn" href="#/lab">Try a scenario</a></div>
         <p class="small mute">All data is simulated. Nothing leaves your browser.</p></div>
-        <div class="hero-vis"><canvas id="heroCv" role="img" aria-label="Rotating network linking detect, connect, monitor and feedback"></canvas></div></section>
+        <div class="hero-vis card"><h3>Frauds caught and missed each day</h3>${catchChart()}<p class="small mute">${FT.CUSTOM ? "" : "Dashed line: the day the scenario changes. "}First champion model, Medium threshold, all labels in.</p></div></section>
       <div class="grid g4 stats">
         <div class="card"><b>${P.data.tx.length.toLocaleString('en-IN')}</b><span>Payments loaded</span><small>${FT.CUSTOM ? 'uploaded file' : 'simulated, PaySim columns'}</small></div>
         <div class="card"><b>${pct(fr / P.data.tx.length, 2)}</b><span>Are fraud</span><small>rare, as in real life</small></div>
@@ -526,7 +531,6 @@
     const V = { home: vHome, overview: vOverview, detect: vDetect, case: () => vCase(arg), monitor: vMonitor, feedback: vFeedback, entities: vEntities, lab: vLab, method: vMethod }[route] || vOverview;
     try { view.innerHTML = V(); } catch (err) { console.error(err); view.innerHTML = `<div class="banner bad"><b>Something went wrong rendering this view.</b>${esc(err.message)}</div>`; }
     if (route === 'case') afterCase();
-    if (route === 'home') FT.heroLoop($('#heroCv'));
     setUserBtn();
     $('#scnChip').textContent = FT.CUSTOM ? 'Uploaded file' : scenarioName() + ' · synthetic'; $('#verChip').textContent = 'Model v' + active().v;
     view.querySelectorAll('tr.click').forEach((r) => { r.tabIndex = 0; }); // rows open with Enter as well as a click
@@ -715,7 +719,7 @@
   $('#userBtn').onclick = signIn;
   $('#tourBtn').onclick = () => tour(0);
   $('#resetBtn').onclick = resetDemo;
-  const applyTheme = () => document.documentElement.setAttribute('data-theme', S.s.theme || 'dark');
+  const applyTheme = () => document.documentElement.setAttribute('data-theme', S.s.theme || 'light');
   $('#themeBtn').onclick = () => { S.s.theme = S.s.theme === 'light' ? 'dark' : 'light'; S.save(); applyTheme(); };
   window.addEventListener('hashchange', () => { st.verdictSel = null; render(); window.scrollTo(0, 0); });
 

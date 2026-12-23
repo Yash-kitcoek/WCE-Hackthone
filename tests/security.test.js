@@ -25,8 +25,8 @@ test('export: quoting and formula guard, numbers untouched', () => {
 });
 test('damaged saved data is backed up and reset, good parts survive', () => {
   const S = FT.store, K = S.KEY; localStorage.setItem(K, '{not json'); S.load(); assert(S.problem && S.s.verdicts.length === 0); assert.strictEqual(localStorage.getItem(K + '.corrupt'), '{not json');
-  localStorage.setItem(K, JSON.stringify({ verdicts: 'x', versions: [{ v: 1, model: 'lr', medium: 'a', high: 1, active: true }], user: { name: 'A', role: 'admin' }, theme: 'light', audit: [] }));
-  S.load(); assert(/verdicts, versions/.test(S.problem)); assert.strictEqual(S.s.user, null); assert.strictEqual(S.s.theme, 'light');
+  localStorage.setItem(K, JSON.stringify({ verdicts: 'x', versions: [{ v: 1, model: 'lr', medium: 'a', high: 1, active: true }], user: { name: 'A', role: 'admin' }, theme: 'dark', audit: [] }));
+  S.load(); assert(/verdicts, versions/.test(S.problem)); assert.strictEqual(S.s.user, null); assert.strictEqual(S.s.theme, 'dark');
   localStorage.removeItem(K); S.load(); assert.strictEqual(S.problem, null);
 });
 test('hash chain survives a reload and shows edits', () => {
