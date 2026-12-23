@@ -525,8 +525,8 @@
     ];
     const row = (n, h, p, href, cta, visual) => `<article class="lp-row"><div><div class="lp-num">${n}</div><h3>${h}</h3><p>${p}</p><a class="lp-link" href="${href}">${cta} →</a></div><div class="lp-visual">${visual}</div></article>`;
     const caseUrl = tt ? '#/case/' + esc(tt.id) : '#/detect';
-    return `<header class="lp-head"><div class="wrap"><a class="lp-brand" href="#/home"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#f0a94e"/><path d="M5 16s4-7 11-7 11 7 11 7-4 7-11 7S5 16 5 16z" stroke="#2b1126" stroke-width="2.2" fill="none"/><circle cx="16" cy="16" r="3.4" fill="#2b1126"/></svg>Drishti</a>
-        <nav aria-label="On this page">${jump.map(([k, l]) => `<button data-act="jump" data-to="${k}">${l}</button>`).join('')}</nav><button class="lp-theme" data-act="theme" aria-label="Switch light or dark">◐</button><a class="lp-btn" href="#/overview">Open app</a></div></header>
+    return `<header class="lp-head"><div class="wrap"><a class="lp-brand" href="#/home"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#7a2e62"/><path d="M5 16s4-7 11-7 11 7 11 7-4 7-11 7S5 16 5 16z" stroke="#fffdf7" stroke-width="2.2" fill="none"/><circle cx="16" cy="16" r="3.4" fill="#fffdf7"/></svg>Drishti</a>
+        <nav aria-label="On this page">${jump.map(([k, l]) => `<button data-act="jump" data-to="${k}">${l}</button>`).join('')}</nav><a class="lp-btn" href="#/overview">Open app</a></div></header>
       <section class="lp-hero"><div class="wrap"><div><p class="lp-kicker">Team Cipher, WCE Hackathon 2027</p><h1>Fraud changes its habits. <em>Drishti notices.</em></h1>
         <p class="lp-lead">Spot risky payments. Follow the money. Tell a busy season from a new scam. And never let a model change without a person saying yes.</p>
         <div class="row"><a class="lp-btn" href="#/overview">Open the app</a><button class="lp-btn ghost" data-act="tour">Take the tour</button></div><p class="lp-note">Simulated payments. Nothing to install, nothing leaves your browser.</p></div>
@@ -597,7 +597,6 @@
     if (act === 'tour') tour(0);
     if (act === 'toloop') { e.preventDefault(); $('#loop').scrollIntoView({ behavior: 'smooth' }); }
     if (act === 'signin') signIn();
-    if (act === 'theme') $('#themeBtn').click();
     if (act === 'loadworld') { const id = b.dataset.id; b.querySelector('span').textContent = 'Loading…'; setTimeout(() => { loadScenario(FT.scenarioConfig({ id })); location.hash = '#/overview'; FT.toast(`Loaded <b>${FT.SCENARIOS[id].name}</b>. Every page now uses it.`, 'ok'); }, 30); }
     if (act === 'jump') $('#' + b.dataset.to).scrollIntoView({ behavior: 'smooth' });
     if (act === 'pg') { st.page += +b.dataset.d; rerender(); }
@@ -695,7 +694,7 @@
   function useData(data, key, custom) {
     P = FT.runPipeline(data); FT.CUSTOM = custom; custByAcct = {}; P.data.customers.forEach((c) => (custByAcct[c.account] = c)); fbCache = {};
     Object.assign(st, { page: 0, lab: null, fbRes: null, caseIdx: null, graph: null, paths: null, trace: null, summary: null, verdictSel: null, cfg: null, cmp: null, find: '', mon: Object.assign({ feat: 'amount' }, defWin()) });
-    const old = S.s; S.KEY = key; S.load(); if (old) { S.s.user = old.user; S.s.theme = old.theme; }
+    const old = S.s; S.KEY = key; S.load(); if (old) { S.s.user = old.user; }
     initVersions(); S.save(); if (S.problem) FT.toast(esc(S.problem), 'bad');
   }
   function loadScenario(cfg) {
@@ -728,7 +727,7 @@
   function resetDemo() {
     if (!confirm('Reset the demo? This deletes every verdict, proposal, version and log entry Drishti saved in this browser. It cannot be undone.')) return;
     Object.keys(localStorage).filter((k) => k.startsWith('drishti.')).forEach((k) => localStorage.removeItem(k));
-    S.s = null; loadScenario(FT.scenarioConfig()); applyTheme(); st.tab = 'compare'; location.hash = '#/overview'; render(); FT.toast('Demo reset. Everything is back to the start.', 'ok');
+    S.s = null; loadScenario(FT.scenarioConfig()); st.tab = 'compare'; location.hash = '#/overview'; render(); FT.toast('Demo reset. Everything is back to the start.', 'ok');
   }
   view.addEventListener('change', (e) => {
     const t = e.target;
@@ -754,15 +753,13 @@
   $('#userBtn').onclick = signIn;
   $('#tourBtn').onclick = () => tour(0);
   $('#resetBtn').onclick = resetDemo;
-  const applyTheme = () => document.documentElement.setAttribute('data-theme', S.s.theme || 'light');
-  $('#themeBtn').onclick = () => { S.s.theme = S.s.theme === 'light' ? 'dark' : 'light'; S.save(); applyTheme(); };
   window.addEventListener('hashchange', () => { st.verdictSel = null; render(); window.scrollTo(0, 0); });
 
   // ---------- boot ----------
   setTimeout(() => {
     try {
       let saved = null; try { saved = JSON.parse(localStorage.getItem('drishti.scenario')); } catch (e) { /* unreadable: use the default */ }
-      const t0 = performance.now(); loadScenario(FT.scenarioConfig(saved)); applyTheme();
+      const t0 = performance.now(); loadScenario(FT.scenarioConfig(saved));
       console.info(`Drishti ready in ${Math.round(performance.now() - t0)} ms`);
       $('#loading').remove(); render();
     } catch (err) { console.error(err); $('#loading').innerHTML = `<div role="alert"><b>Drishti could not start</b><div class="mute">${esc(err.message)}</div></div>`; }

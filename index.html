@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,9 +14,8 @@
   <div class="loading" id="loading"><div><div class="spin"></div><b>Starting Drishti…</b><div class="mute small">Creating the simulated month and training three detectors in your browser</div></div></div>
   <div class="app">
     <aside class="side">
-      <a class="brand" href="#/home" style="color:inherit;text-decoration:none" title="Home"><div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M3 16s5-8 13-8 13 8 13 8-5 8-13 8S3 16 3 16z" stroke="#fff" stroke-width="2.8" fill="none" stroke-linejoin="round"/><circle cx="16" cy="16" r="4" fill="#fff"/></svg></div><div><b>Drishti</b><small>Fraud investigation workspace</small></div></a>
+      <a class="brand" href="#/home" style="color:inherit;text-decoration:none" title="Go to the front page" aria-label="Drishti, go to the front page"><div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M3 16s5-8 13-8 13 8 13 8-5 8-13 8S3 16 3 16z" stroke="#fff" stroke-width="2.8" fill="none" stroke-linejoin="round"/><circle cx="16" cy="16" r="4" fill="#fff"/></svg></div><div><b>Drishti</b><small>Fraud investigation workspace</small></div></a>
       <nav class="nav" id="nav" aria-label="Pages">
-        <a href="#/home" data-r="home"><span class="ic" aria-hidden="true">⌂</span><div>Home<small>What this is</small></div></a>
         <a href="#/overview" data-r="overview"><span class="ic">◎</span><div>Overview<small>Where things stand</small></div></a>
         <a href="#/detect" data-r="detect"><span class="ic">⚑</span><div>Detect<small>Alerts and model results</small></div></a>
         <a href="#/case" data-r="case"><span class="ic">⌘</span><div>Connect<small>One case at a time</small></div></a>
@@ -36,7 +35,6 @@
         <button class="btn sm" id="resetBtn" title="Delete saved demo decisions and start over">↺ Reset demo</button>
         <button class="btn sm" id="tourBtn" title="Guided demo of the full loop">▶ Guided demo</button>
         <button class="btn sm" id="userBtn">Sign in</button>
-        <button class="btn sm" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">◐</button>
       </header>
       <main class="page" id="view"></main>
     </div>

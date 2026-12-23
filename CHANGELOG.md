@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1
+Cream and beige colours throughout. The light/dark switch is gone, and the Drishti logo is the way back to the front page.
+
 ## 1.3.0
 Standalone front page at / with its own header, live walk-through of one payment, scenarios you can load in one click, results, roles, features and questions.
 

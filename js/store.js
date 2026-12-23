@@ -9,7 +9,7 @@ FT.hash = function (str) { // cyrb53: fast non-cryptographic hash, enough to sho
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
 };
 
-FT.emptyState = () => ({ verdicts: [], proposals: [], versions: [], audit: [], driftLog: [], lowSample: [], er: {}, user: null, clockH: null, theme: 'light' });
+FT.emptyState = () => ({ verdicts: [], proposals: [], versions: [], audit: [], driftLog: [], lowSample: [], er: {}, user: null, clockH: null });
 // Keeps only the parts of a stored state that have the expected shape. Returns { state, dropped: [names] }.
 FT.cleanState = function (raw) {
   const st = FT.emptyState(), dropped = [], obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), str = (v) => typeof v === 'string', num = Number.isFinite;
@@ -26,7 +26,6 @@ FT.cleanState = function (raw) {
   if (obj(raw.er)) st.er = raw.er;
   if (obj(raw.user) && str(raw.user.name) && ['analyst', 'lead', 'viewer'].includes(raw.user.role)) st.user = { name: raw.user.name, role: raw.user.role };
   if (num(raw.clockH)) st.clockH = raw.clockH;
-  if (raw.theme === 'dark') st.theme = 'dark';
   return { state: st, dropped };
 };
 
@@ -45,8 +44,8 @@ FT.store = {
     return this.s;
   },
   save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.s)); return true; } catch (e) { if (FT.toast) FT.toast('Could not save: browser storage is full or blocked. Export your logs before closing this tab.', 'bad'); return false; } },
-  // Clears this scenario's decisions only; the signed-in demo user and theme stay.
-  reset() { const keep = this.s || {}; localStorage.removeItem(this.KEY); this.s = Object.assign(FT.emptyState(), { user: keep.user || null, theme: keep.theme || 'light' }); this.save(); return this.s; },
+  // Clears this scenario's decisions only; the signed-in demo user stays.
+  reset() { const keep = this.s || {}; localStorage.removeItem(this.KEY); this.s = Object.assign(FT.emptyState(), { user: keep.user || null }); this.save(); return this.s; },
   chain(list, rec) { rec.prev = list.length ? list[list.length - 1].hash : 'GENESIS'; rec.hash = FT.hash(rec.prev + JSON.stringify(Object.assign({}, rec, { hash: undefined }))); list.push(rec); return rec; },
   verify(list) {
     for (let i = 0; i < list.length; i++) {
