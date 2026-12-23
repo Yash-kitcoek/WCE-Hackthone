@@ -35,7 +35,7 @@ test('hash chain survives a reload and shows edits', () => {
 // server: runs after the sync tests and fails the process on any mismatch
 const srv = createServer(path.join(__dirname, '..')).listen(0, '127.0.0.1', async () => {
   const get = (p, method) => new Promise((ok) => http.request({ port: srv.address().port, host: '127.0.0.1', path: p, method: method || 'GET' }, (r) => { r.resume(); ok(r.statusCode); }).end());
-  const want = [['/', 200], ['/js/app.js?x=1', 200], ['/%E0%A4%A', 400], ['/%00', 400], ['/../serve.js', 403], ['/..%2f..%2fx', 403], ['/..%5c..%5cx', process.platform === 'win32' ? 403 : 404], ['/.git/config', 403], ['/js', 404], ['/nope', 404], ['/', 200]], got = [];
+  const want = [['/', 200], ['/js/app.js?x=1', 200], ['/%E0%A4%A', 400], ['/%00', 400], ['/../serve.js', 403], ['/..%2f..%2fx', 403], ['/..%5c..%5cx', 403], ['/.git/config', 403], ['/js', 404], ['/nope', 404], ['/', 200]], got = [];
   for (const [p, code] of want) { const c = await get(p); if (c !== code) got.push(`${p} gave ${c}, expected ${code}`); }
   if ((await get('/', 'POST')) !== 405) got.push('POST was not refused');
   srv.close(); test('server refuses bad paths and stays up', () => assert.deepStrictEqual(got, []));

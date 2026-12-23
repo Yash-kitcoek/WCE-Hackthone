@@ -4,6 +4,8 @@
 
 Built by Team Cipher for the WCE Hackathon 2027, problem statement 1: Adaptive Financial Crime Intelligence.
 
+**Live app:** https://yash-kitcoek.github.io/WCE-Hackthone/
+
 ![Landing page](docs/screenshots/home.png)
 
 ## The problem
@@ -98,6 +100,8 @@ More in [TECHNICAL_NOTE.md](TECHNICAL_NOTE.md).
 | ![Challenger](docs/screenshots/challenger.png) | ![Scenario lab](docs/screenshots/lab.png) |
 
 ## Deploy
+The live site is the `gh-pages` branch. To publish a new version after the tests pass: `git push origin main:gh-pages`.
+
 Plain static files: no build command, output folder is the repo root. Works on GitHub Pages, Vercel, Netlify or Cloudflare Pages, at a domain root or a sub-path. Refreshing any page works.
 
 ## Limits
