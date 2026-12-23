@@ -16,6 +16,7 @@
     <aside class="side">
       <a class="brand" href="#/home" style="color:inherit;text-decoration:none" title="Home"><div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M3 16s5-8 13-8 13 8 13 8-5 8-13 8S3 16 3 16z" stroke="#fff" stroke-width="2.8" fill="none" stroke-linejoin="round"/><circle cx="16" cy="16" r="4" fill="#fff"/></svg></div><div><b>Drishti</b><small>Fraud investigation workspace</small></div></a>
       <nav class="nav" id="nav" aria-label="Pages">
+        <a href="#/home" data-r="home"><span class="ic" aria-hidden="true">⌂</span><div>Home<small>What this is</small></div></a>
         <a href="#/overview" data-r="overview"><span class="ic">◎</span><div>Overview<small>Where things stand</small></div></a>
         <a href="#/detect" data-r="detect"><span class="ic">⚑</span><div>Detect<small>Alerts and model results</small></div></a>
         <a href="#/case" data-r="case"><span class="ic">⌘</span><div>Connect<small>One case at a time</small></div></a>
@@ -25,12 +26,11 @@
         <a href="#/lab" data-r="lab"><span class="ic" aria-hidden="true">⚗</span><div>Scenario lab<small>Change the simulated month</small></div></a>
         <a href="#/method" data-r="method"><span class="ic">≡</span><div>How it works<small>Method and limits</small></div></a>
       </nav>
-      <div class="foot"><b>Synthetic data only.</b><br />No real customer information is used. Everything runs in your browser; decisions are saved locally.</div>
+      <div class="ctx" id="ctx" aria-label="Current context"></div>
+      <div class="foot"><b>Simulated data.</b> Decisions stay in this browser.</div>
     </aside>
     <div class="main">
       <header class="top">
-        <a class="topbrand" href="#/home"><span class="logo"><svg width="16" height="16" viewBox="0 0 32 32"><path d="M3 16s5-8 13-8 13 8 13 8-5 8-13 8S3 16 3 16z" stroke="#fff" stroke-width="2.8" fill="none" stroke-linejoin="round"/><circle cx="16" cy="16" r="4" fill="#fff"/></svg></span>Drishti</a><span class="sp"></span>
-        <a class="btn sm" href="#/home" title="Back to the landing page">← Site</a>
         <div class="crumb"><span class="chip info" id="scnChip"></span> <span class="chip" id="verChip"></span></div>
         <input id="q" type="search" placeholder="Search txn T000123, account A50012…" aria-label="Search" />
         <button class="btn sm" id="resetBtn" title="Delete saved demo decisions and start over">↺ Reset demo</button>

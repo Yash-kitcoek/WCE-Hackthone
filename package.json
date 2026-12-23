@@ -1,6 +1,6 @@
 {
   "name": "drishti",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Fraud detection, investigation, drift monitoring and governed feedback in the browser",
   "scripts": {

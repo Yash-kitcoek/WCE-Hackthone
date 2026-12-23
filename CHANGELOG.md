@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+Sidebar with detector health, late labels, pending approvals and open alerts. Fuller home page with a live alert, results, roles and questions. Alert picker on the case page, precision and recall at High for every detector, a train-vs-test preset, and exact before-and-after numbers in the monitor reading.
+
 ## 1.1.0
 New look: eye logo, light plum and saffron theme, menu across the top, and a landing page chart of frauds caught and missed each day.
 
