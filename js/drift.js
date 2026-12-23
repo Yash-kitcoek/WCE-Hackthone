@@ -4,6 +4,7 @@ var FT = window.FT || (window.FT = {});
 FT.drift = {
   // Population Stability Index with quantile bins from the reference window
   psi(a, b, bins) {
+    // Empty bins are floored at 0.0001 so the logarithm stays finite.
     bins = bins || 10; if (!a.length || !b.length) return { psi: 0, edges: [], pa: [], pb: [] };
     const s = a.slice().sort((x, y) => x - y), edges = [];
     for (let k = 1; k < bins; k++) edges.push(s[Math.floor((k / bins) * s.length)]);
@@ -16,11 +17,19 @@ FT.drift = {
   // Two-sample Kolmogorov-Smirnov statistic + asymptotic p-value
   ks(a, b) {
     const x = a.slice().sort((p, q) => p - q), y = b.slice().sort((p, q) => p - q);
+    if (!x.length || !y.length) return { d: 0, p: 1 };
     let i = 0, j = 0, d = 0;
     while (i < x.length && j < y.length) { const v = Math.min(x[i], y[j]); while (i < x.length && x[i] <= v) i++; while (j < y.length && y[j] <= v) j++; d = Math.max(d, Math.abs(i / x.length - j / y.length)); }
     const ne = (x.length * y.length) / (x.length + y.length), l = (Math.sqrt(ne) + 0.12 + 0.11 / Math.sqrt(ne)) * d;
+    if (l < 0.2) return { d, p: 1 }; // the series below does not converge near zero, where p is 1
     let p = 0; for (let k = 1; k <= 100; k++) p += 2 * (k % 2 ? 1 : -1) * Math.exp(-2 * k * k * l * l);
     return { d, p: Math.max(0, Math.min(1, p)) };
+  },
+  // Benjamini-Hochberg adjusted p-values, in the original order
+  bh(ps) {
+    const n = ps.length, order = ps.map((p, i) => i).sort((a, b) => ps[b] - ps[a]), out = new Array(n); let min = 1;
+    order.forEach((i, k) => { min = Math.min(min, (ps[i] * n) / (n - k)); out[i] = min; });
+    return out;
   },
   psiBand: (v) => (v < 0.1 ? ['stable', 'ok'] : v < 0.25 ? ['moderate shift', 'warn'] : ['major shift', 'bad']),
 

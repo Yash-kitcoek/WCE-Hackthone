@@ -18,14 +18,29 @@ FT.rng = function (seed) {
 };
 
 FT.CONFIG = {
-  seed: 2027, days: 30, startDate: Date.UTC(2026, 10, 1), // 1 Nov 2026 (synthetic)
-  trainEnd: 14, valEnd: 21,            // days [0,14) train, [14,21) validation, [21,30) test
-  surgeDay: 21, tacticDay: 21,         // festival surge + fraud tactic change start
-  matureLegitH: 48,                    // legit labels considered settled after 48h
+  seed: 2027, startDate: Date.UTC(2026, 10, 1), // 1 Nov 2026 (synthetic)
+  matureLegitH: 48,                             // legitimate payments count as settled after 48h
+};
+// Day boundaries: [0,trainEnd) train, [trainEnd,valEnd) validation, [valEnd,days) test. valEnd is also "go-live".
+FT.setDays = function (days) { return Object.assign(FT.CONFIG, { days, trainEnd: Math.max(2, Math.round(days * 0.47)), valEnd: Math.max(3, Math.round(days * 0.7)) }); };
+FT.setDays(30);
+
+// What each scenario switches on from the change day. All of it is synthetic.
+FT.SCENARIOS = {
+  seasonal: { name: 'Seasonal rush', seasonal: 1, emerging: 0, about: 'Customers simply pay more often and spend more. Fraud keeps its old habits.' },
+  emerging: { name: 'New fraud tactic', seasonal: 0, emerging: 1, about: 'Customer behaviour stays flat. Night-time account drains give way to daytime scam payments into collection accounts.' },
+  combined: { name: 'Both at once', seasonal: 1, emerging: 1, about: 'A seasonal rush and the new scam start together, so the harmless change can hide the harmful one.' },
+};
+// Validated scenario settings; anything missing or out of range falls back to the default.
+FT.scenarioConfig = function (o) {
+  o = o || {}; const num = (v, lo, hi, d) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : d);
+  const id = Object.prototype.hasOwnProperty.call(FT.SCENARIOS, o.id) ? o.id : 'combined', days = Math.round(num(o.days, 24, 60, 30));
+  return { id, seed: Math.round(num(o.seed, 1, 2147483647, 2027)), days, fraudLevel: num(o.fraudLevel, 0.5, 3, 1), seasonLevel: num(o.seasonLevel, 0.5, 2, 1), tacticLevel: num(o.tacticLevel, 0.5, 2, 1), changeDay: Math.round(num(o.changeDay, 5, days - 3, Math.round(days * 0.7))), labelDelayDays: Math.round(num(o.labelDelayDays, 2, 20, 10)) };
 };
 
-FT.generate = function (seed) {
-  const C = FT.CONFIG, r = FT.rng(seed || C.seed);
+FT.generate = function (options) {
+  const C = FT.CONFIG, cfg = FT.scenarioConfig(typeof options === 'number' ? { seed: options } : options), r = FT.rng(cfg.seed);
+  const season = FT.SCENARIOS[cfg.id].seasonal * cfg.seasonLevel, tactic = FT.SCENARIOS[cfg.id].emerging;
   const first = ['Aarav','Vivaan','Aditya','Ishaan','Rohan','Priya','Ananya','Sneha','Kavya','Riya','Rahul','Amit','Neha','Pooja','Sanjay','Vikram','Meera','Arjun','Nikhil','Divya','Karan','Swati','Yash','Omkar','Sakshi','Tanvi','Harsh','Gauri','Pranav','Shreya'];
   const last = ['Patil','Sharma','Kulkarni','Deshmukh','Joshi','Gaikwad','Pawar','Shinde','Jadhav','Iyer','Reddy','Mehta','Shah','Nair','Kumar','More','Chavan','Bhosale','Rao','Verma'];
   const cities = ['Sangli','Pune','Mumbai','Kolhapur','Satara','Nashik','Nagpur','Solapur'];
@@ -98,78 +113,41 @@ FT.generate = function (seed) {
     const old = a.balance;
     if (type === 'CASH_IN') a.balance += amount; else a.balance = Math.max(0, a.balance - amount);
     if (accounts[to]) accounts[to].balance += (type === 'CASH_IN' ? 0 : amount);
-    const labelDelay = fraud ? 24 + r.int(216) : C.matureLegitH; // chargebacks arrive 1-10 days later
+    const labelDelay = fraud ? 24 + r.int((cfg.labelDelayDays - 1) * 24) : C.matureLegitH; // chargebacks arrive days later
     tx.push({ id: 'T' + String(++seq).padStart(6, '0'), step, day: Math.floor(step / 24), hour: step % 24, type, amount, from, to, device, oldBal: Math.round(old * 100) / 100, fraud: fraud ? 1 : 0, pattern: pattern || '', labelAt: step + labelDelay });
   }
-  const H = C.days * 24, pending = [];
+  const H = cfg.days * 24, pending = [];
   for (let s = 0; s < H; s++) {
     const day = Math.floor(s / 24), hr = s % 24, dow = new Date(C.startDate + day * 864e5).getUTCDay();
     const diurnal = 0.25 + Math.max(0, Math.sin(((hr - 6) / 24) * 2 * Math.PI)) * 1.6;
     const weekly = dow === 0 || dow === 6 ? 1.25 : 1;
-    const surge = day >= C.surgeDay ? 1.35 + 0.05 * (day - C.surgeDay) : 1; // festival season (legitimate)
+    const changed = day >= cfg.changeDay, surge = changed ? 1 + (0.35 + 0.05 * (day - cfg.changeDay)) * season : 1; // seasonal rush (legitimate)
     const n = Math.round(18 * diurnal * weekly * surge * (0.8 + 0.4 * r()));
     for (let k = 0; k < n; k++) {
       const c = pickCust(), a = accounts[c.account];
       const dev = r() < 0.025 ? 'D' + (80000 + seq) : a.devices[r.int(a.devices.length)]; // occasional new phone (legit)
       if (!devices[dev]) { devices[dev] = { id: dev, kind: 'Android', owners: [c.account] }; a.devices.push(dev); }
       const u = r();
-      if (u < 0.45) { const m = pickMerch(); push(s, 'PAYMENT', r.logn(6.3, 0.9) * (day >= C.surgeDay ? 1.45 : 1), c.account, m.id, dev); }
+      if (u < 0.45) { const m = pickMerch(); push(s, 'PAYMENT', r.logn(6.3, 0.9) * (changed ? 1 + 0.45 * season : 1), c.account, m.id, dev); }
       else if (u < 0.65) { const to = r() < 0.85 ? r.pick(a.contacts) : r.pick(retail).account; push(s, 'TRANSFER', r() < 0.06 ? a.balance * (0.8 + 0.2 * r()) : r.logn(7.6, 1), c.account, to === c.account ? a.contacts[0] : to, dev); }
       else if (u < 0.8) push(s, 'CASH_OUT', r.logn(7.8, 0.8), c.account, 'ATM' + (100 + r.int(40)), dev);
       else if (u < 0.9) push(s, 'DEBIT', r.logn(6, 0.7), c.account, 'BANK', dev);
       else push(s, 'CASH_IN', r.logn(8.5, 0.8), c.account, 'BRANCH', dev);
     }
     // fraud: pattern A = account takeover drain at night, then mule cash-out
-    const rateA = day < C.tacticDay ? 0.14 : 0.05;
+    const rateA = (changed && tactic ? 0.05 : 0.14) * cfg.fraudLevel;
     if (r() < rateA * (hr < 6 ? 2 : 0.7)) {
       const v = pickCust(), mule = r.pick(mules), d = r() < 0.55 ? accounts[mule].devices[0] : accounts[v.account].devices[0]; // some takeovers run on the victim's own (compromised) phone
       push(s, 'TRANSFER', accounts[v.account].balance * (0.85 + 0.15 * r()), v.account, mule, d, 1, 'ATO-drain');
       const st = Math.min(H - 1, s + 1 + r.int(3));
       pending.push({ step: st, mule, amount: tx[tx.length - 1].amount * 0.98, d });
     }
-    // pattern B (emerges slowly, dominant from tacticDay) = daytime smurfing: several small transfers to different mules
-    if (day >= C.tacticDay ? hr >= 9 && hr <= 20 && r() < 0.11 : hr === 14 && day % 3 === 1) { // emerging: rare before tacticDay, common after
+    // pattern B (rare at first, dominant after the change day when the scenario switches it on) = daytime smurfing: several small transfers to different mules
+    if (changed && tactic ? hr >= 9 && hr <= 20 && r() < 0.11 * cfg.tacticLevel * cfg.fraudLevel : hr === 14 && day % 3 === 1) {
       const v = pickCust(), d = r() < 0.5 ? accounts[v.account].devices[0] : r.pick(fraudDevices), k = 3 + r.int(3); // scam: victim pays from own phone
       for (let j = 0; j < k; j++) push(s, 'TRANSFER', accounts[v.account].balance * (0.08 + 0.1 * r()), v.account, mules[r.int(8)], d, 1, 'Smurfing'); // ring funnels into 8 collection accounts
     }
     for (let i = pending.length - 1; i >= 0; i--) if (pending[i].step === s) { const p = pending[i]; push(s, 'CASH_OUT', p.amount, p.mule, 'ATM' + (100 + r.int(40)), p.d, 1, 'Mule-cashout'); pending.splice(i, 1); }
   }
-  return { customers, accounts, devices, merchants, kyc, tx, mules };
-};
-
-
-// Load a real PaySim-format CSV (step,type,amount,nameOrig,oldbalanceOrg,...,nameDest,...,isFraud).
-// PaySim has no devices, KYC or mules, so those are synthesised per account and labelled as such in the UI.
-// shortcut: rows are capped (maxRows) to keep the browser responsive; use a server pipeline for the full 6.3M-row file.
-FT.parsePaySim = function (text, maxRows) {
-  maxRows = maxRows || 150000;
-  const lines = text.split(/\r?\n/), head = lines[0].split(',').map((h) => h.trim().replace(/"/g, ''));
-  const col = (n) => head.findIndex((h) => h.toLowerCase() === n.toLowerCase());
-  const ix = { step: col('step'), type: col('type'), amount: col('amount'), from: col('nameOrig'), old: col('oldbalanceOrg'), to: col('nameDest'), fraud: col('isFraud') };
-  const missing = Object.entries(ix).filter(([, v]) => v < 0).map(([k]) => k);
-  if (missing.length) throw new Error('Not a PaySim-format CSV. Missing columns: ' + missing.join(', '));
-  const r = FT.rng(99), accounts = {}, devices = {}, customers = [], merchants = {}, tx = [];
-  const TYPES = { PAYMENT: 1, TRANSFER: 1, CASH_OUT: 1, DEBIT: 1, CASH_IN: 1 };
-  const acct = (name) => {
-    const id = (name[0] === 'M' ? 'M' : 'A') + name.slice(1);
-    if (id[0] === 'M') { merchants[id] = merchants[id] || { id, name: 'Merchant ' + name.slice(1), category: 'Merchant', popularity: 1 }; return id; }
-    if (!accounts[id]) {
-      const d = 'D' + name.slice(1); devices[d] = { id: d, kind: 'synthetic', owners: [id] };
-      accounts[id] = { id, customer: 'C' + name.slice(1), balance: 0, devices: [d], contacts: [] };
-      customers.push({ id: 'C' + name.slice(1), account: id, name: 'Customer ' + name.slice(1), city: '-', phone: '0000000000', email: name + '@mail.test', dob: '1990-01-01', kyc: 'low', segment: 'retail', mule: false, source: 'csv' });
-    }
-    return id;
-  };
-  let skipped = 0;
-  for (let k = 1; k < lines.length && tx.length < maxRows; k++) {
-    if (!lines[k].trim()) continue;
-    const c = lines[k].split(','), type = (c[ix.type] || '').trim(), step = parseInt(c[ix.step], 10) - 1, amount = parseFloat(c[ix.amount]);
-    if (!TYPES[type] || !(step >= 0) || !(amount >= 0)) { skipped++; continue; } // validate untrusted rows
-    const from = acct(c[ix.from].trim()), to = acct(c[ix.to].trim()), fraud = c[ix.fraud].trim() === '1' ? 1 : 0;
-    tx.push({ id: 'T' + String(tx.length + 1).padStart(6, '0'), step, day: Math.floor(step / 24), hour: step % 24, type, amount, from, to, device: accounts[from].devices[0], oldBal: parseFloat(c[ix.old]) || 0, fraud, pattern: '', labelAt: step + (fraud ? 24 + r.int(216) : 48) });
-  }
-  if (tx.length < 500) throw new Error('Too few valid rows (' + tx.length + ').');
-  tx.sort((a, b) => a.step - b.step);
-  const days = tx[tx.length - 1].day + 1;
-  return { data: { customers, accounts, devices, merchants: Object.values(merchants), kyc: customers.slice(0, 3000), tx, mules: [] }, days, skipped };
+  return { customers, accounts, devices, merchants, kyc, tx, mules, scenario: cfg };
 };

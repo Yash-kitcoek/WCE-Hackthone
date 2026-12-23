@@ -1,14 +1,22 @@
 name: CI
 on: [push, pull_request]
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Syntax check
-        run: for f in js/*.js serve.js tests/*.js; do node --check "$f"; done
-      - name: Pipeline, metrics, drift, hash-chain and CSV-loader tests
-        run: node tests/pipeline.test.js
+        with: { node-version: 22 }
+      - name: Syntax
+        run: set -e; for f in js/*.js serve.js tests/*.js; do node --check "$f"; done
+      - name: Metric, security and logic tests
+        run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Browser tests (Chrome is preinstalled on the runner)
+        run: npm run test:e2e

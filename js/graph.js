@@ -1,8 +1,9 @@
-// Investigation: linked records, multi-hop entity graph, entity resolution, rule-based evidence agents.
+// Investigation: linked records, multi-hop entity graph with evidence on every edge, entity resolution.
+// Only uses what a reviewer could know at the label clock: never the hidden fraud truth or generator flags.
 var FT = window.FT || (window.FT = {});
 
-FT.HUB_DEGREE = 30; // entities this busy are shown but not expanded (popular merchants, ATMs)
-FT.GRAPH_MAX = 70; // keeps the graph readable; UI says when it was truncated
+FT.HUB_DEGREE = 30; // devices and merchants this busy are shown but not expanded
+FT.GRAPH_LIMITS = { nodes: 70, edges: 160, hops: 3, perNode: 25 }; // perNode: payments followed from one entity, nearest in time first
 
 FT.buildIndex = function (data) {
   const by = {}; // entity id -> tx indices
@@ -31,33 +32,43 @@ FT.linkedRecords = function (data, index, caseIdx, windowH) {
   return [...seen.entries()].map(([i, reasons]) => ({ i, reasons })).sort((a, b) => data.tx[a.i].step - data.tx[b.i].step || a.i - b.i);
 };
 
-// Multi-hop graph around the case (accounts, devices, merchants), time-bounded, with hub guard.
-FT.caseGraph = function (data, index, caseIdx, hops, windowH) {
-  const c = data.tx[caseIdx], nodes = new Map(), edges = new Map();
-  const kind = (id) => (id[0] === 'A' && id[1] !== 'T' ? 'account' : id[0] === 'D' ? 'device' : id[0] === 'M' ? 'merchant' : 'other');
-  const addNode = (id, depth) => { if (!nodes.has(id)) nodes.set(id, { id, kind: kind(id), depth, deg: (index[id] || []).length, hub: (index[id] || []).length > FT.HUB_DEGREE && kind(id) !== 'account', fraud: 0, mule: !!(data.accounts[id] && data.accounts[id].mule) }); return nodes.get(id); };
-  const addEdge = (a, b, type, t) => { const k = a < b ? a + '|' + b + '|' + type : b + '|' + a + '|' + type; const e = edges.get(k) || { a, b, type, n: 0, fraud: 0, first: t.step }; e.n++; e.fraud += t.fraud; edges.set(k, e); };
-  let frontier = [c.from, c.to, c.device]; frontier.forEach((id) => addNode(id, 0));
-  for (let h = 0; h < hops; h++) {
+FT.entityKind = (id) => (/^A\d/.test(id) ? 'account' : id[0] === 'D' ? 'device' : id[0] === 'M' ? 'merchant' : 'other');
+
+// Multi-hop graph around the case, time-bounded. known(i) returns 1 for fraud confirmed by the label clock.
+// Each edge carries its reason, direction, count, first/last hour and the payments that prove it.
+FT.caseGraph = function (data, index, caseIdx, hops, windowH, known, limits) {
+  const L = Object.assign({}, FT.GRAPH_LIMITS, limits), c = data.tx[caseIdx], nodes = new Map(), edges = new Map(), cut = new Set(), kind = FT.entityKind;
+  hops = Math.min(hops, L.hops);
+  const addNode = (id, depth) => { const deg = (index[id] || []).length; nodes.set(id, { id, kind: kind(id), depth, deg, hub: deg > FT.HUB_DEGREE && kind(id) !== 'account', confirmed: 0 }); };
+  const addEdge = (a, b, type, i) => {
+    const t = data.tx[i], k = a + '|' + b + '|' + type; let e = edges.get(k);
+    if (!e) { if (edges.size >= L.edges) { cut.add('edges'); return; } e = { a, b, type, reason: type === 'paid' ? a + ' paid ' + b : a + ' used device ' + b, ids: new Set(), fraud: 0, first: t.step, last: t.step }; edges.set(k, e); }
+    if (e.ids.has(i)) return;
+    e.ids.add(i); e.fraud += known(i) === 1 ? 1 : 0; e.first = Math.min(e.first, t.step); e.last = Math.max(e.last, t.step);
+  };
+  const root = [...new Set([c.from, c.to, c.device])]; root.forEach((id) => addNode(id, 0));
+  let frontier = root;
+  for (let h = 0; h < hops && frontier.length; h++) {
     const next = [];
     frontier.forEach((id) => {
       const n = nodes.get(id); if (n.hub || n.kind === 'other') return;
-      (index[id] || []).forEach((i) => {
-        const t = data.tx[i]; if (Math.abs(t.step - c.step) > windowH || nodes.size >= FT.GRAPH_MAX) return;
-        [t.from, t.to, t.device].forEach((x) => { if (!nodes.has(x) && kind(x) !== 'other') { addNode(x, h + 1); next.push(x); } });
-        if (kind(t.to) !== 'other') addEdge(t.from, t.to, 'paid', t);
-        addEdge(t.from, t.device, 'used', t);
+      let near = (index[id] || []).filter((i) => Math.abs(data.tx[i].step - c.step) <= windowH);
+      if (near.length > L.perNode) { cut.add('payments per entity'); near = near.sort((x, y) => Math.abs(data.tx[x].step - c.step) - Math.abs(data.tx[y].step - c.step) || x - y).slice(0, L.perNode); }
+      near.forEach((i) => {
+        const t = data.tx[i];
+        [t.from, t.to, t.device].forEach((x) => { if (nodes.has(x) || kind(x) === 'other') return; if (nodes.size >= L.nodes) { cut.add('entities'); return; } addNode(x, h + 1); next.push(x); });
+        if (nodes.has(t.from) && nodes.has(t.to)) addEdge(t.from, t.to, 'paid', i);
+        if (nodes.has(t.from) && nodes.has(t.device)) addEdge(t.from, t.device, 'used', i);
       });
     });
-    frontier = next; if (nodes.size >= FT.GRAPH_MAX) break;
+    frontier = next;
   }
-  // keep edges whose nodes are present
-  const E = [...edges.values()].filter((e) => nodes.has(e.a) && nodes.has(e.b));
-  E.forEach((e) => { if (e.fraud) { nodes.get(e.a).fraud += e.fraud; nodes.get(e.b).fraud += e.fraud; } });
-  return { nodes: [...nodes.values()], edges: E, root: [c.from, c.to, c.device] };
+  const E = [...edges.values()].map((e) => { const ids = [...e.ids]; return Object.assign(e, { n: ids.length, ids: undefined, evidence: ids.slice(0, 5).map((i) => data.tx[i].id) }); });
+  E.forEach((e) => { if (e.type === 'paid' && e.fraud) nodes.get(e.b).confirmed += e.fraud; });
+  return { nodes: [...nodes.values()], edges: E, root, truncated: [...cut] };
 };
 
-// Shortest path (BFS) from root set to any mule / known-fraud entity within the graph
+// Shortest paths (BFS) from the case to accounts that already received confirmed fraud
 FT.pathsToRisk = function (g, isRisk) {
   const adj = {}; g.edges.forEach((e) => { (adj[e.a] = adj[e.a] || []).push(e.b); (adj[e.b] = adj[e.b] || []).push(e.a); });
   const prev = {}, q = [...g.root]; g.root.forEach((r) => (prev[r] = null)); const found = [];
@@ -83,41 +94,25 @@ FT.jaroWinkler = function (s1, s2) {
 FT.normName = (n) => { const p = n.replace(/[.,]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean); if (n.includes(',')) p.reverse(); return p.join(' '); };
 FT.normId = (id) => id.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/B$|N$/, '');
 
-// Score candidate pairs (blocked by id/phone/dob/surname); returns probability-like confidence + evidence
-FT.resolveEntities = function (kyc) {
-  const blocks = {}, add = (k, r) => (blocks[k] = blocks[k] || []).push(r);
-  kyc.forEach((r) => { add('id:' + FT.normId(r.id), r); add('ph:' + r.phone.slice(0, 8), r); add('dob:' + r.dob + FT.normName(r.name).split(' ').pop(), r); });
-  const pairs = new Map();
-  Object.values(blocks).forEach((b) => { if (b.length < 2 || b.length > 12) return; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) { const k = [b[i].id, b[j].id].sort().join('~'); if (!pairs.has(k) && b[i] !== b[j]) pairs.set(k, [b[i], b[j]]); } });
-  const out = [];
-  pairs.forEach(([a, b]) => {
-    const na = FT.normName(a.name), nb = FT.normName(b.name);
-    const initials = (x, y) => { const p = x.split(' '), q = y.split(' '); return p.length === q.length && p.every((w, i) => w === q[i] || (w.length === 1 && q[i][0] === w) || (q[i].length === 1 && w[0] === q[i])); };
-    const ev = { name: Math.max(FT.jaroWinkler(na, nb), initials(na, nb) ? 0.95 : 0), id: FT.normId(a.id) === FT.normId(b.id) ? 1 : 0, phone: a.phone === b.phone ? 1 : a.phone.slice(0, 8) === b.phone.slice(0, 8) ? 0.6 : 0, email: a.email === b.email ? 1 : a.email.endsWith(b.email) || b.email.endsWith(a.email) ? 0.7 : 0, dob: a.dob === b.dob ? 1 : 0 };
-    // weighted log-odds (Fellegi-Sunter style, hand-set weights)
-    const z = -6 + 4 * ev.name + 3 * ev.id + 2.5 * ev.phone + 1.5 * ev.email + 2 * ev.dob;
-    const p = FT.sigmoid(z);
-    if (p > 0.3) out.push({ a, b, p, ev, band: p > 0.9 ? 'match' : p > 0.6 ? 'probable' : 'possible' });
-  });
-  return out.sort((x, y) => y.p - x.p);
+// Hand-set weights. The total is a ranking score, not a calibrated probability, and every pair needs a person to confirm it.
+FT.MATCH_WEIGHTS = { name: 4, id: 3, phone: 2.5, dob: 2, email: 1.5 };
+FT.compareRecords = function (a, b) {
+  const both = (f) => !!a[f] && !!b[f], na = FT.normName(a.name || ''), nb = FT.normName(b.name || '');
+  const initials = (x, y) => { const p = x.split(' '), q = y.split(' '); return p.length === q.length && p.every((w, i) => w === q[i] || (w.length === 1 && q[i][0] === w) || (q[i].length === 1 && w[0] === q[i])); };
+  // null = missing on one side: it neither helps nor hurts
+  const ev = {
+    name: na && nb ? Math.max(FT.jaroWinkler(na, nb), initials(na, nb) ? 0.95 : 0) : null, id: both('id') ? (FT.normId(a.id) === FT.normId(b.id) ? 1 : 0) : null,
+    phone: both('phone') ? (a.phone === b.phone ? 1 : a.phone.slice(0, 8) === b.phone.slice(0, 8) ? 0.6 : 0) : null,
+    email: both('email') ? (a.email === b.email ? 1 : a.email.endsWith(b.email) || b.email.endsWith(a.email) ? 0.7 : 0) : null, dob: both('dob') ? (a.dob === b.dob ? 1 : 0) : null,
+  };
+  const W = FT.MATCH_WEIGHTS, parts = Object.keys(W).map((f) => ({ field: f, similarity: ev[f], weight: W[f], points: ev[f] === null ? 0 : W[f] * ev[f] }));
+  const score = parts.reduce((s, p) => s + p.points, 0), max = Object.values(W).reduce((s, w) => s + w, 0), pick = (ok) => parts.filter(ok).map((p) => p.field);
+  return { a, b, ev, parts, score, max, matched: pick((p) => p.similarity !== null && p.similarity >= 0.85), partial: pick((p) => p.similarity !== null && p.similarity >= 0.6 && p.similarity < 0.85), mismatched: pick((p) => p.similarity !== null && p.similarity < 0.6), missing: pick((p) => p.similarity === null), band: score >= 8.2 ? 'strong' : score >= 6.4 ? 'probable' : 'possible' };
 };
-
-// ---------- rule-based evidence agents (no LLM; deterministic, auditable) ----------
-FT.runAgents = function (ctx) {
-  const { t, score, band, reasons, linked, graph, paths, driftNote, money } = ctx;
-  const mules = graph.nodes.filter((n) => n.mule && !graph.root.includes(n.id)).length;
-  const sharedDev = graph.nodes.find((n) => n.id === t.device);
-  const linkedFraud = linked.filter((l) => ctx.labelKnown(l.i) === 1).length;
-  const steps = [
-    { agent: 'Triage agent', out: `Score ${(score * 100).toFixed(1)} → ${band} band. Top drivers: ${reasons.slice(0, 3).map((r) => r.label).join('; ') || 'none'}.` },
-    { agent: 'Link agent', out: `${linked.length} records within ±7 days share the sender, receiver or device. ${graph.nodes.length} entities within ${ctx.hops} hops; ${mules} flagged as synthetic mule accounts; device ${t.device} has ${sharedDev ? sharedDev.deg : 0} transactions on record.` },
-    { agent: 'Label agent', out: linkedFraud ? `${linkedFraud} linked record(s) already carry a matured fraud label.` : 'No linked record carries a matured fraud label yet (labels may still be delayed).' },
-    { agent: 'Path agent', out: paths.length ? `Shortest path to a risk entity: ${paths[0].join(' → ')}.` : 'No path to a known risk entity inside the explored graph.' },
-    { agent: 'Drift agent', out: driftNote },
-  ];
-  const strength = (band === 'High') + (mules > 0) + (linkedFraud > 0) + (paths.length > 0);
-  const rec = strength >= 3 ? 'Evidence is consistent with a coordinated pattern. Suggest a human reviewer prioritise this case.' : strength >= 2 ? 'Mixed evidence. Suggest review with attention to the linked records.' : 'Weak linking evidence. Could be legitimate (new phone, family device, one-off payment). Review before any action.';
-  steps.push({ agent: 'Policy agent', out: rec + ' This is a recommendation only; the decision belongs to the reviewer.' });
-  const summary = `${t.id}: ${t.type} of ${money(t.amount)} from ${t.from} to ${t.to} on ${ctx.when(t)} using device ${t.device}. ${steps[0].out} ${steps[1].out} ${steps[3].out} ${rec}`;
-  return { steps, summary };
+// Candidate pairs share an ID, a phone prefix, or date of birth plus surname; blocks over 12 records are too common to be useful.
+FT.resolveEntities = function (kyc) {
+  const blocks = {}, add = (k, r) => (blocks[k] = blocks[k] || []).push(r), pairs = new Map();
+  kyc.forEach((r) => { if (r.id) add('id:' + FT.normId(r.id), r); if (r.phone) add('ph:' + r.phone.slice(0, 8), r); if (r.dob && r.name) add('dob:' + r.dob + FT.normName(r.name).split(' ').pop(), r); });
+  Object.values(blocks).forEach((b) => { if (b.length < 2 || b.length > 12) return; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) { const k = [b[i].id, b[j].id].sort().join('~'); if (!pairs.has(k)) pairs.set(k, [b[i], b[j]]); } });
+  return [...pairs.values()].map(([a, b]) => FT.compareRecords(a, b)).filter((m) => m.score > 5.1).sort((x, y) => y.score - x.score);
 };

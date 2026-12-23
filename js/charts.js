@@ -24,7 +24,7 @@ FT.chart = {
   hist(o) {
     const W = o.w || 520, H = o.h || 200, L = 36, T = 10, B = 26, iw = W - L - 10, ih = H - T - B, n = o.a.length;
     const m = Math.max(...o.a, ...o.b, 1e-9), bw = iw / n;
-    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart">`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Distribution in window A and window B">`;
     for (let k = 0; k <= 3; k++) { const yy = T + ih - (k / 3) * ih; s += `<line x1="${L}" x2="${L + iw}" y1="${yy}" y2="${yy}" class="grid"/><text x="${L - 4}" y="${yy + 4}" text-anchor="end" class="cl">${Math.round((m * k * 100) / 3)}%</text>`; }
     o.a.forEach((v, i) => (s += `<rect x="${L + i * bw + 2}" y="${T + ih - (v / m) * ih}" width="${bw / 2 - 2}" height="${(v / m) * ih}" fill="${o.ca || '#60a5fa'}" rx="2"><title>${o.labels[i]} · A ${(v * 100).toFixed(1)}%</title></rect>`));
     o.b.forEach((v, i) => (s += `<rect x="${L + i * bw + bw / 2}" y="${T + ih - (v / m) * ih}" width="${bw / 2 - 2}" height="${(v / m) * ih}" fill="${o.cb || '#f472b6'}" rx="2"><title>${o.labels[i]} · B ${(v * 100).toFixed(1)}%</title></rect>`));
@@ -59,10 +59,10 @@ FT.forceGraph = function (el, g, onPick) {
   const col = { account: '#60a5fa', device: '#a78bfa', merchant: '#34d399', other: '#94a3b8' };
   const draw = () => {
     let s = `<svg viewBox="0 0 ${W} ${H}" class="graph">`;
-    E.forEach(({ s: a, t, e }) => (s += `<line x1="${a.x}" y1="${a.y}" x2="${t.x}" y2="${t.y}" stroke="${e.fraud ? '#f87171' : e.type === 'used' ? '#a78bfa' : '#64748b'}" stroke-width="${Math.min(4, 1 + e.n * 0.4)}" stroke-opacity=".6" ${e.type === 'used' ? 'stroke-dasharray="4 3"' : ''}><title>${e.a} ${e.type} ${e.b} ×${e.n}${e.fraud ? ' · ' + e.fraud + ' labelled fraud' : ''}</title></line>`));
+    E.forEach(({ s: a, t, e }) => (s += `<line x1="${a.x}" y1="${a.y}" x2="${t.x}" y2="${t.y}" stroke="${e.fraud ? '#f87171' : e.type === 'used' ? '#a78bfa' : '#64748b'}" stroke-width="${Math.min(4, 1 + e.n * 0.4)}" stroke-opacity=".6" ${e.type === 'used' ? 'stroke-dasharray="4 3"' : ''}><title>${FT.chart.esc(e.reason)}, ${e.n} payment(s)${e.fraud ? ' · ' + e.fraud + ' confirmed fraud' : ''}</title></line>`));
     N.forEach((n) => {
       const r = g.root.includes(n.id) ? 13 : n.hub ? 10 : 8;
-      s += `<g class="gn" data-id="${n.id}" transform="translate(${n.x},${n.y})"><circle r="${r}" fill="${col[n.kind]}" stroke="${n.mule ? '#f87171' : g.root.includes(n.id) ? '#fbbf24' : 'transparent'}" stroke-width="3"/>${n.hub ? `<circle r="${r + 4}" fill="none" stroke="#94a3b8" stroke-dasharray="2 2"/>` : ''}<text y="${r + 12}" text-anchor="middle" class="gl">${n.id}${n.hub ? ' (hub)' : ''}</text><title>${n.id} · ${n.kind} · ${n.deg} txns${n.mule ? ' · synthetic mule' : ''}${n.hub ? ' · hub, not expanded' : ''}</title></g>`;
+      s += `<g class="gn" data-id="${FT.chart.esc(n.id)}" transform="translate(${n.x},${n.y})"><circle r="${r}" fill="${col[n.kind]}" stroke="${n.risky ? '#f87171' : g.root.includes(n.id) ? '#fbbf24' : 'transparent'}" stroke-width="3"/>${n.hub ? `<circle r="${r + 4}" fill="none" stroke="#94a3b8" stroke-dasharray="2 2"/>` : ''}<text y="${r + 12}" text-anchor="middle" class="gl">${FT.chart.esc(n.id)}${n.hub ? ' (hub)' : ''}</text><title>${FT.chart.esc(n.id)} · ${n.kind} · ${n.deg} txns${n.risky ? ' · received confirmed fraud' : ''}${n.hub ? ' · hub, not expanded' : ''}</title></g>`;
     });
     el.innerHTML = s + '</svg>';
   };
@@ -107,7 +107,7 @@ FT.graph3D = function (el, g, onPick) {
       const n = q.p.n, r = Math.max(1, (g.root.includes(n.id) ? 9 : n.hub ? 7 : 5.5) * q.s * 0.7);
       cx.globalAlpha = Math.max(0.35, Math.min(1, 1.2 - q.z / 300));
       cx.fillStyle = col[n.kind]; cx.beginPath(); cx.arc(q.X, q.Y, r, 0, 7); cx.fill();
-      if (n.mule || g.root.includes(n.id)) { cx.strokeStyle = n.mule ? '#f87171' : '#fbbf24'; cx.lineWidth = 2.5; cx.stroke(); }
+      if (n.risky || g.root.includes(n.id)) { cx.strokeStyle = n.risky ? '#f87171' : '#fbbf24'; cx.lineWidth = 2.5; cx.stroke(); }
       if (n.hub) { cx.strokeStyle = '#94a3b8'; cx.setLineDash([2, 2]); cx.beginPath(); cx.arc(q.X, q.Y, r + 4, 0, 7); cx.stroke(); cx.setLineDash([]); }
       if (g.root.includes(n.id) || q.s > 1.9) { cx.fillStyle = mute; cx.font = '10px sans-serif'; cx.textAlign = 'center'; cx.fillText(n.id, q.X, q.Y + r + 11); }
     });

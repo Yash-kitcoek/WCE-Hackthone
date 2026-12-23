@@ -1,68 +1,97 @@
-# Drishti: Technical Note
+# Drishti: technical note
 
-All figures come from the deterministic run (seed 2027). The in-app *Method & limits* page recomputes them live.
+Every number here comes from `node tests/report.js` (default scenario, seed 2027).
 
-## 1. Dataset source and provenance
-- **Synthetic**, generated in the browser by `js/data.js` in the **PaySim schema** (step, type, amount, origin, destination, balance before). It is not PaySim, and no figure here is a PaySim result.
-- 12,496 transactions over 30 days (720 hourly steps). 238 are labelled fraud (**1.9%**, deliberately imbalanced).
-- 724 customers with KYC-style fields (synthetic names, phone, DOB, city, KYC risk), plus devices, 60 merchants and 24 synthetic mule accounts. There are 784 identity records from four source systems, including duplicates with inconsistent identifiers and near-miss different people.
-- **Realistic noise:** diurnal and weekly cycles, households sharing a device, new phones, legitimate large transfers, and takeovers on the victim's own device.
-- **Evolving behaviour:** from day 22 there is a legitimate festival surge (volume +35%, merchant spend ×1.45). In the same period fraud shifts from night-time account drains to daytime scam payments split across a ring of collection accounts. The scam appears rarely before day 22 (an emerging pattern) and becomes dominant after it.
-- **Delayed labels:** fraud is confirmed 1–10 days after the payment (chargeback). Legitimate payments settle after 48 hours.
-- No real customer or personal data is used.
-- **Real data drop-in:** any CSV in the public PaySim column format can be loaded in the browser (up to 150,000 rows). The whole pipeline reruns on it, and devices, KYC and label delays are synthesised because PaySim lacks them. A PaySim-format sample is in `samples/paysim_sample.csv`.
+## 1. Data
+Simulated in the browser by `js/data.js`, using PaySim's column style. It is not PaySim, and no figure is a PaySim result. No real person or account appears.
 
-## 2. Preprocessing and features
-There are 17 **past-only** features, computed in time order from state that only includes earlier events. They are: log amount, share of balance moved, drain flag, transfer and cash-out flags, new device for the sender, number of accounts on the device in the last 7 days, new receiver, receiver fan-in over 24 hours, sender velocity over 24 hours, night-time, amount versus the sender's usual, high KYC risk, amount versus money received in the last 24 hours (pass-through), distinct senders paying the receiver in 72 hours, receiver age, and the number of new receivers the sender paid in the last 6 hours (structuring burst). Post-transaction balances are excluded because they leak the label. Features are standardised using training-window statistics only.
+- 12,496 payments over 30 days, 238 fraud (1.9%), 724 customers, 784 identity records from four source systems.
+- Built-in realism: daily and weekly rhythm, families sharing a phone, new phones, large honest transfers, takeovers on the victim's own phone.
+- Fraud labels arrive 1 to 10 days late. Legitimate payments count as settled after 48 hours.
 
-## 3. Detection approach
-| Model | Notes |
+**Scenarios** (all start on day 22 by default): *Seasonal rush* raises honest volume and spending. *New fraud tactic* replaces most night-time account drains with several small daytime transfers into a few collection accounts; these appear rarely before the change. *Both at once* combines them. Seed, length, change day, strengths and label delay are adjustable. The same settings give the same data and results.
+
+**Your own data:** CSVs in the PaySim format, up to 60 MB or 150,000 rows. PaySim has no devices or KYC, so one device per account is made up and the app says so.
+
+## 2. Time split and labels
+Training is days 1-14, validation 15-21 and test 22-30, never shuffled. The model goes live after day 21, so fitting and thresholds only use labels that had arrived by then: 111 frauds for training and 22 for validation. Test results use all labels, including later ones.
+
+## 3. Features
+Seventeen, all from the current payment or earlier ones. Balances after the payment are never used. Same-hour payments are read in sequence order; an imported file gets a fixed order within each hour, so shuffling its rows changes nothing. Windows expire by time, not by count.
+
+| Feature | Computed as | Looks back |
+|---|---|---|
+| Amount | log(1 + amount) | current |
+| Share of balance moved | amount / balance before, max 1.5 | current |
+| Drains balance | share above 0.8 | current |
+| Transfer, cash-out | two flags | current |
+| New device | sender has history but not on this device | all |
+| Accounts on device | log(1 + others) | 7 days |
+| New receiver | sender has history but never paid this account | all |
+| Senders into receiver | log(1 + others) | 24 hours |
+| Sender payments | log(1 + count) | 24 hours |
+| Night | hour before 6 | current |
+| Amount vs usual | log amount minus sender's running mean | all |
+| High KYC risk | flag | profile |
+| Amount vs money received | ratio, max 2 | 24 hours |
+| Senders into receiver | log(1 + count) | 72 hours |
+| Receiver age | log(1 + days since first seen) | all |
+| New receivers paid | log(1 + count) | 6 hours |
+
+Tests check that later payments, labels and after-the-fact fields cannot change a feature.
+
+## 4. Models
+- **Logistic regression:** class-weighted, L2, Adam. Standardised with training averages only.
+- **Boosted decision stumps:** 80 rounds of Newton boosting on log-loss, class-weighted.
+- **Rules:** eight point rules anyone can add up by hand.
+
+The reasons on an alert are the model's own per-feature contributions, which add up to its score.
+
+## 5. Metrics and thresholds
+- **PR-AUC** here means Average Precision over unique scores, not the trapezoid area.
+- **ROC-AUC** counts a tie as half.
+- Payments with equal scores are one group, so row order cannot change a result.
+- **High** is the lowest threshold with precision of at least 80% on validation. **Medium** is the highest with recall of at least 90%. A payment is flagged at or above the threshold. The app measures what the chosen threshold achieves and marks a missed target.
+
+| Model | PR-AUC val / test | ROC-AUC val / test | Medium, test: precision, recall, F1, alerts | High, test: precision, recall |
+|---|---|---|---|---|
+| Logistic regression | 0.792 / 0.398 | 0.993 / 0.968 | 26%, 56%, 0.36, 110 | 71%, 23% |
+| Boosted trees (champion) | 0.807 / 0.346 | 0.995 / 0.973 | 42%, 27%, 0.33, 33 | 62%, 15% |
+| Rules | 0.558 / 0.085 | 0.968 / 0.712 | 3%, 27%, 0.05, 491 | 50%, 4% |
+| Random guessing | 0.013 / 0.010 | 0.5 | | |
+
+## 6. Monitoring
+- Overlapping windows are refused.
+- Each of nine series gets PSI (ten bins from window A, empty bins floored at 0.0001) and a two-sample KS test. P-values are adjusted with Benjamini-Hochberg.
+- An input is flagged when its adjusted p is below 0.05 and PSI or KS distance reaches 0.1. The 0.1 is a rule of thumb. The model score is shown for context and never counts as an input.
+- Precision and recall use arrived labels with 95% Wilson intervals. "Fell" means the later interval lies entirely below the earlier one, which is a strict test.
+
+| Reading | When |
 |---|---|
-| Logistic regression (baseline) | class-weighted, Adam, L2; exact per-feature contributions |
-| Boosted decision stumps (champion) | 80 Newton boosting rounds on log-loss, class-weighted; exact contributions |
-| Transparent rules | 8 hand-set point rules a reviewer can recompute |
+| Not enough evidence | under 10 confirmed frauds in a window |
+| Possible concept drift | recall or precision fell |
+| Inputs shifted, performance held | an input is flagged and nothing fell |
+| No material change | neither |
 
-**Time-aware split:** train on days 1–14, validate on days 15–21, test on days 22–30. There is no shuffling. Thresholds are **frozen on validation**: High is the lowest threshold with precision ≥ 80%, and Medium is the highest threshold with recall ≥ 90%.
+Input change alone is never called concept drift. Change-point and Page-Hinkley results are screening only.
 
-## 4. Key results (offline, full synthetic ground truth)
-| Model | Val PR-AUC | Test PR-AUC | Test ROC-AUC |
-|---|---|---|---|
-| Logistic regression | 0.888 | 0.370 | 0.963 |
-| **Boosted stumps** | **0.901** | **0.384** | 0.966 |
-| Rules | 0.650 | 0.095 | 0.674 |
-| No-skill | 2.97% | 1.05% | 0.5 |
+## 7. Investigation
+- The graph follows up to 3 steps within 1, 3 or 7 days. Limits: 70 entities, 160 links, 25 payments per entity. The page says when a limit was hit. Busy devices and merchants are shown but not followed.
+- Every link stores its reason, first and last time, and up to five payments that prove it.
+- Only fraud confirmed by the label clock is shown. The simulator's hidden truth is never used as evidence.
+- Identity pairs share an ID, a phone prefix, or birth date plus surname. The score adds hand-set weights (name 4, ID 3, phone 2.5, birth date 2, email 1.5). It ranks pairs and is **not a probability**. A person confirms or rejects each one.
+- The five steps (triage, entity linking, evidence, drift, governance) are fixed rules, not a language model. Each records what it read, what it found and whether it finished. A failed step is shown, and steps that need it are skipped.
 
-The large validation-to-test drop is expected: the test window contains the new fraud tactic. This is the concept-drift case the monitor is designed to surface.
+## 8. Feedback and change control
+- A challenger built at the start of day *d* trains on days up to *d*-8, sets thresholds on the 7 days before *d*, and is compared with the champion on days from *d*. No payment is shared. We chose 7 calibration days because 4 held only 2-3 known frauds.
+- It uses labels that had arrived by day *d*, plus reviewer verdicts on payments at least 24 hours old. That review time is an assumption.
+- Default run (day 28, no verdicts, all labels in), 1,970 payments with 17 frauds: PR-AUC 0.195 → 0.266, recall 18% → 65%, precision 30% → 22%, alerts 10 → 50.
+- A proposal moves proposed → evaluated → awaiting approval → approved → promoted, or is rejected. The decider must be a risk lead with a different name from the proposer. Rollback restores an old version as a new one.
+- A random sample of payments that raised no alert can be reviewed to estimate missed fraud.
 
-**Feedback-informed challenger** (boosted stumps retrained on days 1–27, using only labels matured by day 27 plus reviewer verdicts, with the most recent 7 days weighted ×3), evaluated in hindsight on days 28–30: PR-AUC rises from **0.24 to 0.32**, and recall at the frozen Medium threshold rises from **29% to 47%** (31 → 37 alerts). It is adopted only after a different, named risk lead approves it.
+## 9. Security limits
+- CSV cells are checked before use and every outside value is escaped on the page. Exports guard against spreadsheet formulas. The local server only listens on your machine and refuses paths outside the app.
+- Roles, sign-in and logs are in browser storage. The hash chain reveals casual edits, but anyone with the computer could rewrite it. Production needs a trusted server to enforce access.
 
-## 5. Time-window comparison and monitoring
-- You choose windows A and B (or one of five presets, including a no-change control) and a feature. A table shows PSI and KS for all 9 monitored features plus the transaction-type mix; click a row to see its distribution. The monitor reports **PSI** (decile bins of A) and **two-sample KS**.
-- Alert rate per window, with Wilson 95% intervals.
-- Precision and recall on **matured labels only**, with Wilson intervals. Unmatured labels are excluded, not assumed legitimate.
-- The output is labelled as data change, performance change, both, or none. It is always phrased as *a reason to investigate, not a verdict*.
-- Default comparison (D8–21 vs D22–30): little input shift, but performance changed, which is *consistent with* concept drift. The control comparison (week 2 vs week 3) reports no material change.
-- **Formal detectors** on daily series: Page-Hinkley; the best single change point, classified as *sudden* (a step fits better) or *gradual* (a trend fits as well); and lag-7 autocorrelation for *recurring* (weekly) patterns.
-- **Legitimate-change analysis:** a per-type breakdown (the shift concentrates in PAYMENT, i.e. merchant spend, with no rise in its fraud rate, which suggests seasonality), plus weekday-adjusted expected volume.
-
-## 6. Investigation
-- **Linked records:** transactions within ±1, 3 or 7 days sharing the sender, receiver or device, in timestamp order, each with the reason it is linked.
-- **Multi-hop graph** (1–3 hops): popular hubs are shown but not expanded, and the graph is capped at 70 entities (the UI says when it is truncated). It also shows the shortest paths to mule accounts or receivers of matured fraud.
-- **Evidence agents** (deterministic rules, no LLM): triage, link, label, path and drift agents feed a policy agent, which suggests a priority. They never decide.
-- **Entity resolution:** blocking on ID, phone prefix and DOB + surname, then Jaro-Winkler similarity and field agreement, combined into Fellegi-Sunter-style log-odds. Matches fall into match, probable and possible bands, and a person must confirm or reject each one.
-
-## 7. Feedback and governance
-- Verdicts (suspicious / likely legitimate / needs review) go into an **append-only, hash-chained** log. A new verdict supersedes an older one, but nothing is edited.
-- **Low-score review sample:** a uniform random sample of un-alerted test payments is sent for review, so the suspicious rate below the threshold estimates missed fraud (with a Wilson interval). This corrects the bias of reviewing only top-scored alerts.
-- Saved drift comparisons go to a **drift log** for later review.
-- These verdicts are used for: reviewed precision by band (biased toward top-scored alerts, and the UI says so), agreement with late labels, and training the feedback-informed challenger.
-- The threshold lab compares a candidate with the active version on validation and on matured test labels. A change is saved as a proposal with a rationale. **Four-eyes rule:** only a risk lead can approve, and never their own proposal. Rollback is supported, and every action lands in the hash-chained audit trail.
-- There is no automatic retraining or threshold change.
-
-## 8. Limitations
-- Simulated data, so the metrics will not transfer to a real bank. 30 days cannot show yearly seasonality.
-- The test window is small (52 fraud cases), so metrics are noisy. Confidence intervals are shown where it matters.
-- Challenger evaluation uses hindsight labels. In production it would run once those labels mature.
-- The sign-in is a demo identity to illustrate roles, not security. Storage is per browser. The hash chain shows tampering but is not cryptographic.
-- The CSV loader caps rows for browser speed; the full 6.3M-row PaySim file needs a server pipeline.
-- Proposed extensions: IEEE-CIS ingestion, add LLM-written narratives on top of the rule-based agents, server-side storage, and real authentication.
+## 10. What we would not claim
+Simulated data proves how the software behaves, not how well it catches real fraud. The test period has 52 frauds and the holdout 17, so differences are uncertain.

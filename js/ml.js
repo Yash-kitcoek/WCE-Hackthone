@@ -1,65 +1,57 @@
 // Features (past-only), models (LR baseline, boosted-stump challenger, transparent rules) and metrics.
 var FT = window.FT || (window.FT = {});
 
+// [key, label, how it is computed, look-back window]. Everything is known before the payment is decided.
 FT.FEATURES = [
-  ['logAmt', 'Transaction amount (log)'],
-  ['ratio', 'Share of balance moved'],
-  ['drain', 'Drains >80% of balance'],
-  ['isTransfer', 'Type is TRANSFER'],
-  ['isCashOut', 'Type is CASH_OUT'],
-  ['newDevice', 'New device for this sender'],
-  ['devShare', 'Accounts on this device (7d)'],
-  ['newRecv', 'First payment to this receiver'],
-  ['fanIn', 'Senders into receiver (24h)'],
-  ['velocity', 'Sender payments in last 24h'],
-  ['night', 'Night-time (00:00-05:59)'],
-  ['amtDev', 'Amount vs sender\'s usual'],
-  ['kycHigh', 'High KYC risk customer'],
-  ['passThru', 'Amount vs money just received (24h)'],
-  ['recvSenders', 'Different senders paying receiver (72h)'],
-  ['recvAge', 'How long the receiver has been seen'],
-  ['newRecvBurst', 'New receivers paid by sender (6h)'],
+  ['logAmt', 'Transaction amount (log)', 'log(1 + amount)', 'current payment'],
+  ['ratio', 'Share of balance moved', 'amount / balance before, capped at 1.5', 'current payment'],
+  ['drain', 'Drains >80% of balance', '1 if share of balance > 0.8', 'current payment'],
+  ['isTransfer', 'Type is TRANSFER', '1 if type is TRANSFER', 'current payment'],
+  ['isCashOut', 'Type is CASH_OUT', '1 if type is CASH_OUT', 'current payment'],
+  ['newDevice', 'New device for this sender', '1 if the sender has history but never used this device', 'all earlier payments'],
+  ['devShare', 'Accounts on this device (7d)', 'log(1 + other accounts seen on the device)', '7 days'],
+  ['newRecv', 'First payment to this receiver', '1 if the sender has history but never paid this account', 'all earlier payments'],
+  ['fanIn', 'Senders into receiver (24h)', 'log(1 + other distinct senders into the receiver)', '24 hours'],
+  ['velocity', 'Sender payments in last 24h', 'log(1 + earlier payments by the sender)', '24 hours'],
+  ['night', 'Night-time (00:00-05:59)', '1 if hour < 6', 'current payment'],
+  ['amtDev', 'Amount vs sender\'s usual', 'log amount minus the sender\'s running mean (needs 3+ payments)', 'all earlier payments'],
+  ['kycHigh', 'High KYC risk customer', '1 if the KYC rating is high', 'customer profile'],
+  ['passThru', 'Amount vs money just received (24h)', 'amount / money received, capped at 2', '24 hours'],
+  ['recvSenders', 'Different senders paying receiver (72h)', 'log(1 + distinct senders into the receiver)', '72 hours'],
+  ['recvAge', 'How long the receiver has been seen', 'log(1 + days since the receiver first appeared)', 'all earlier payments'],
+  ['newRecvBurst', 'New receivers paid by sender (6h)', 'log(1 + new receivers already paid)', '6 hours'],
 ];
 
-// Every feature uses only events strictly before the current transaction (no future leakage).
-// Post-transaction balances are never used.
+// Each row only sees events that come before it in (step, sequence) order: state is updated after the features are read.
+// Rolling windows expire by time, never by record count, so busy accounts keep all of their in-window events.
 FT.buildFeatures = function (data) {
   const devAcc = {}, senderDev = {}, senderRecv = {}, recvIn = {}, senderHist = {}, sAmt = {}, inflow = {}, firstSeen = {}, newPaid = {};
   const kycOf = {}; data.customers.forEach((c) => (kycOf[c.account] = c.kyc));
+  const get = (map, k, mk) => map[k] || (map[k] = mk());
+  // drops [step, ...] entries at or beyond `hours` old from the front of a time-ordered queue
+  const live = (map, k, s, hours) => { const q = get(map, k, () => []); let n = 0; while (n < q.length && q[n][0] <= s - hours) n++; if (n) q.splice(0, n); return q; };
+  const others = (q, from, self) => { const set = new Set(); q.forEach((e) => { if (e[0] > from) set.add(e[1]); }); set.delete(self); return set.size; };
   const tx = data.tx, X = new Array(tx.length);
   for (let i = 0; i < tx.length; i++) {
-    const t = tx[i], s = t.step;
-    const dA = (devAcc[t.device] = devAcc[t.device] || []);
-    const devShare = new Set(dA.filter((e) => e[0] > s - 168).map((e) => e[1])); devShare.add(t.from);
-    const sd = (senderDev[t.from] = senderDev[t.from] || new Set());
-    const sr = (senderRecv[t.from] = senderRecv[t.from] || new Set());
-    const ri = (recvIn[t.to] = recvIn[t.to] || []);
-    const fan = new Set(ri.filter((e) => e[0] > s - 24).map((e) => e[1])); fan.add(t.from);
-    const sh = (senderHist[t.from] = senderHist[t.from] || []);
-    const vel = sh.filter((x) => x > s - 24).length;
-    const st = (sAmt[t.from] = sAmt[t.from] || { n: 0, m: 0 });
-    const la = Math.log1p(t.amount);
-    const ratio = t.oldBal > 0 ? Math.min(1.5, t.amount / t.oldBal) : 1.5;
-    const ext = t.to.startsWith('A');
-    const inf = (inflow[t.from] || []).filter((e) => e[0] > s - 24).reduce((a, e) => a + e[1], 0);
-    const rs72 = new Set(ri.filter((e) => e[0] > s - 72).map((e) => e[1]));
-    const age = firstSeen[t.to] == null ? 0 : s - firstSeen[t.to];
-    const np = (newPaid[t.from] || []).filter((e) => e > s - 6).length;
+    const t = tx[i], s = t.step, toAccount = t.to.startsWith('A') && !t.to.startsWith('ATM');
+    const dev = live(devAcc, t.device, s, 168), hist = live(senderHist, t.from, s, 24), inQ = live(inflow, t.from, s, 24), burst = live(newPaid, t.from, s, 6);
+    const recv = toAccount ? live(recvIn, t.to, s, 72) : [];
+    const sd = get(senderDev, t.from, () => new Set()), sr = get(senderRecv, t.from, () => new Set()), st = get(sAmt, t.from, () => ({ n: 0, m: 0 }));
+    const la = Math.log1p(t.amount), ratio = t.oldBal > 0 ? Math.min(1.5, t.amount / t.oldBal) : 1.5;
+    const inf = inQ.reduce((a, e) => a + e[1], 0), isNewRecv = toAccount && sr.size > 0 && !sr.has(t.to);
     X[i] = [la, ratio, ratio > 0.8 ? 1 : 0, t.type === 'TRANSFER' ? 1 : 0, t.type === 'CASH_OUT' ? 1 : 0,
-      sd.size > 0 && !sd.has(t.device) ? 1 : 0, Math.log1p(devShare.size - 1),
-      ext && sr.size > 0 && !sr.has(t.to) ? 1 : 0, ext ? Math.log1p(fan.size - 1) : 0,
-      Math.log1p(vel), t.hour < 6 ? 1 : 0, st.n > 2 ? la - st.m : 0, kycOf[t.from] === 'high' ? 1 : 0,
-      inf > 0 ? Math.min(2, t.amount / inf) : 0, ext ? Math.log1p(rs72.size) : 0, ext ? Math.log1p(age / 24) : 0, Math.log1p(np)];
-    // update state AFTER computing features
-    dA.push([s, t.from]); if (dA.length > 60) dA.shift();
-    if (ext && sr.size > 0 && !sr.has(t.to)) { const q = (newPaid[t.from] = newPaid[t.from] || []); q.push(s); if (q.length > 20) q.shift(); }
-    sd.add(t.device); sr.add(t.to);
-    ri.push([s, t.from]); if (ri.length > 60) ri.shift();
-    sh.push(s); if (sh.length > 40) sh.shift();
+      sd.size > 0 && !sd.has(t.device) ? 1 : 0, Math.log1p(others(dev, -Infinity, t.from)),
+      isNewRecv ? 1 : 0, Math.log1p(others(recv, s - 24, t.from)),
+      Math.log1p(hist.length), t.hour < 6 ? 1 : 0, st.n > 2 ? la - st.m : 0, kycOf[t.from] === 'high' ? 1 : 0,
+      inf > 0 ? Math.min(2, t.amount / inf) : 0, Math.log1p(others(recv, -Infinity, null)),
+      toAccount && firstSeen[t.to] != null ? Math.log1p((s - firstSeen[t.to]) / 24) : 0, Math.log1p(burst.length)];
+    dev.push([s, t.from]); hist.push([s]); sd.add(t.device); sr.add(t.to);
+    if (isNewRecv) burst.push([s]);
+    if (toAccount) recv.push([s, t.from]);
     st.m = (st.m * st.n + la) / (st.n + 1); st.n++;
     if (firstSeen[t.to] == null) firstSeen[t.to] = s;
-    const into = t.type === 'CASH_IN' ? t.from : ext ? t.to : null;
-    if (into) { const f = (inflow[into] = inflow[into] || []); f.push([s, t.amount]); if (f.length > 30) f.shift(); }
+    const into = t.type === 'CASH_IN' ? t.from : toAccount ? t.to : null;
+    if (into) get(inflow, into, () => []).push([s, t.amount]);
   }
   return X;
 };
@@ -146,38 +138,53 @@ FT.rulesModel = {
 };
 
 // ---------- metrics ----------
+// Rows with the same score are always handled as one group, so no result depends on row order.
+// A row is flagged when score >= threshold, everywhere.
 FT.metrics = {
+  // Descending unique scores with cumulative counts. Rejects anything that is not a finite score or a 0/1 label.
+  groups(scores, y, idx) {
+    idx.forEach((i) => {
+      if (!Number.isFinite(scores[i])) throw new TypeError('Score at row ' + i + ' is not a finite number');
+      if (y[i] !== 0 && y[i] !== 1) throw new TypeError('Label at row ' + i + ' must be 0 or 1');
+    });
+    const s = idx.slice().sort((a, b) => scores[b] - scores[a]), out = []; let tp = 0, fp = 0;
+    s.forEach((i, k) => { if (y[i]) tp++; else fp++; if (k === s.length - 1 || scores[s[k + 1]] !== scores[i]) out.push({ s: scores[i], tp, fp }); });
+    return { list: out, P: tp, N: fp };
+  },
   confusion(scores, y, idx, thr) {
     let tp = 0, fp = 0, tn = 0, fn = 0;
     idx.forEach((i) => { const p = scores[i] >= thr; if (p && y[i]) tp++; else if (p) fp++; else if (y[i]) fn++; else tn++; });
     const precision = tp + fp ? tp / (tp + fp) : 0, recall = tp + fn ? tp / (tp + fn) : 0;
     return { tp, fp, tn, fn, precision, recall, f1: precision + recall ? (2 * precision * recall) / (precision + recall) : 0, alerts: tp + fp, n: idx.length };
   },
-  // Average precision (area under PR curve, step-wise)
+  // Average Precision: sum of (recall step x precision) over unique score thresholds. Shown as "PR-AUC" in the UI;
+  // it is not the trapezoidal area. Undefined without positives, reported as 0.
   prAuc(scores, y, idx) {
-    const s = idx.slice().sort((a, b) => scores[b] - scores[a]), P = s.reduce((a, i) => a + y[i], 0);
-    if (!P) return 0; let tp = 0, ap = 0;
-    s.forEach((i, k) => { if (y[i]) { tp++; ap += tp / (k + 1); } });
-    return ap / P;
+    const g = FT.metrics.groups(scores, y, idx); if (!g.P) return 0;
+    let ap = 0, prev = 0; g.list.forEach((e) => { ap += ((e.tp - prev) / g.P) * (e.tp / (e.tp + e.fp)); prev = e.tp; });
+    return ap;
   },
+  // Chance that a random fraud outranks a random legitimate row, ties counting half. 0.5 when one class is missing.
   rocAuc(scores, y, idx) {
-    const s = idx.slice().sort((a, b) => scores[a] - scores[b]); let rank = 0, sumPos = 0, P = 0;
-    s.forEach((i) => { rank++; if (y[i]) { sumPos += rank; P++; } });
-    const N = idx.length - P; return P && N ? (sumPos - (P * (P + 1)) / 2) / (P * N) : 0.5;
+    const g = FT.metrics.groups(scores, y, idx); if (!g.P || !g.N) return 0.5;
+    let area = 0, tp = 0, fp = 0; g.list.forEach((e) => { area += (e.fp - fp) * (tp + e.tp) / 2; tp = e.tp; fp = e.fp; });
+    return area / (g.P * g.N);
   },
   prCurve(scores, y, idx, pts) {
-    const s = idx.slice().sort((a, b) => scores[b] - scores[a]), P = s.reduce((a, i) => a + y[i], 0), out = [];
-    let tp = 0; const step = Math.max(1, Math.floor(s.length / (pts || 120)));
-    s.forEach((i, k) => { if (y[i]) tp++; if (k % step === 0 || k === s.length - 1) out.push([P ? tp / P : 0, tp / (k + 1)]); });
-    return out;
+    const g = FT.metrics.groups(scores, y, idx), step = Math.max(1, Math.floor(g.list.length / (pts || 120)));
+    return g.list.filter((_, k) => k % step === 0 || k === g.list.length - 1).map((e) => [g.P ? e.tp / g.P : 0, e.tp / (e.tp + e.fp)]);
   },
-  // Thresholds frozen on validation: High = lowest thr with precision >= hp, Medium = highest thr with recall >= mr
+  // High = lowest threshold with precision >= hp; Medium = highest threshold with recall >= mr.
+  // `achieved` is measured by applying the returned threshold; `met` is false when no threshold reaches the target.
   pickThresholds(scores, y, idx, hp, mr) {
-    const s = idx.slice().sort((a, b) => scores[b] - scores[a]), P = s.reduce((a, i) => a + y[i], 0);
-    let tp = 0, high = scores[s[0]], med = null;
-    s.forEach((i, k) => { if (y[i]) tp++; if (tp / (k + 1) >= hp && tp > 2) high = scores[i]; if (med === null && tp / P >= mr) med = scores[i]; });
-    if (med === null) med = scores[s[s.length - 1]];
-    return { medium: Math.min(med, high), high: Math.max(med, high) };
+    const M = FT.metrics, g = M.groups(scores, y, idx), NONE = 1.000001; // above every score: raises no alerts
+    const at = (e) => ({ precision: e.tp / (e.tp + e.fp), recall: g.P ? e.tp / g.P : 0 }), enough = g.list.filter((e) => e.tp >= 3);
+    const ok = enough.filter((e) => at(e).precision >= hp);
+    const hi = ok.length ? ok[ok.length - 1] : enough.reduce((b, e) => (!b || at(e).precision > at(b).precision ? e : b), null); // fallback: the most precise one available
+    const med = g.P ? g.list.find((e) => at(e).recall >= mr) : null;
+    const high = hi ? hi.s : NONE, medium = med ? Math.min(med.s, high) : high, got = (t) => { const c = M.confusion(scores, y, idx, t); return { precision: c.precision, recall: c.recall }; };
+    const H = got(high), L = got(medium);
+    return { medium, high, achieved: { high: Object.assign(H, { target: hp, met: H.precision >= hp }), medium: Object.assign(L, { target: mr, met: L.recall >= mr }) } };
   },
   wilson(k, n, z) {
     z = z || 1.96; if (!n) return [0, 0, 0];

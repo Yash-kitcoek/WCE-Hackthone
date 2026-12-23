@@ -1,0 +1,17 @@
+# Changelog
+
+## 1.0.0
+**New:** scenario lab; adjusted p-values and a "not enough evidence" reading; proof on every graph link; case export; challenger with separate training, calibration and holdout days; approval steps with rollback; traced investigation steps; demo reset; browser tests.
+
+**Fixed**
+- Metrics no longer depend on the order of payments with equal scores.
+- A threshold that misses its target is marked instead of claimed.
+- Cash machines were counted as customer accounts in two features.
+- The challenger set its thresholds on its own training rows.
+- Models could learn from labels that had not arrived yet.
+- The case view showed simulator truth that an investigator could not know.
+- CSV import accepted broken numbers, labels and HTML in IDs.
+- A malformed address could stop the local server.
+- Identity scores looked like probabilities.
+
+Because of these fixes, results differ from earlier versions.

@@ -4,25 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Drishti | Adaptive Financial Crime Intelligence</title>
-  <meta name="description" content="Detect, connect, monitor, feedback: one closed loop for financial-crime teams. Runs fully in the browser on synthetic data." />
+  <meta name="description" content="Drishti helps fraud teams spot risky payments, follow the money and notice when fraud changes. Runs in the browser on simulated data." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232563eb'/><path d='M8 21l5-6 4 3 7-9' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round'/></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <div class="loading" id="loading"><div><div class="spin"></div><b>Running the Drishti pipeline…</b><div class="mute small">Generating synthetic data, building past-only features, training 3 detectors in your browser</div></div></div>
+  <div class="loading" id="loading"><div><div class="spin"></div><b>Starting Drishti…</b><div class="mute small">Creating the simulated month and training three detectors in your browser</div></div></div>
   <div class="app">
     <aside class="side">
-      <a class="brand" href="#/home" style="color:inherit;text-decoration:none" title="Home"><div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M5 23l7-8 5 4 10-12" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>Drishti</b><small>See the whole fraud story</small></div></a>
-      <nav class="nav" id="nav">
-        <a href="#/overview" data-r="overview"><span class="ic">◎</span><div>Overview<small>The closed loop</small></div></a>
-        <a href="#/detect" data-r="detect"><span class="ic">⚑</span><div>Detect<small>Alerts &amp; model results</small></div></a>
-        <a href="#/case" data-r="case"><span class="ic">⌘</span><div>Connect<small>Investigation workspace</small></div></a>
-        <a href="#/monitor" data-r="monitor"><span class="ic">∿</span><div>Monitor<small>Drift &amp; change</small></div></a>
-        <a href="#/feedback" data-r="feedback"><span class="ic">✓</span><div>Feedback<small>Verdicts &amp; approval</small></div></a>
-        <a href="#/entities" data-r="entities"><span class="ic">⇄</span><div>Entities<small>Identity resolution</small></div></a>
-        <a href="#/method" data-r="method"><span class="ic">≡</span><div>Method &amp; limits<small>Technical note</small></div></a>
+      <a class="brand" href="#/home" style="color:inherit;text-decoration:none" title="Home"><div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M5 23l7-8 5 4 10-12" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>Drishti</b><small>Fraud investigation workspace</small></div></a>
+      <nav class="nav" id="nav" aria-label="Pages">
+        <a href="#/overview" data-r="overview"><span class="ic">◎</span><div>Overview<small>Where things stand</small></div></a>
+        <a href="#/detect" data-r="detect"><span class="ic">⚑</span><div>Detect<small>Alerts and model results</small></div></a>
+        <a href="#/case" data-r="case"><span class="ic">⌘</span><div>Connect<small>One case at a time</small></div></a>
+        <a href="#/monitor" data-r="monitor"><span class="ic">∿</span><div>Monitor<small>What shifted, and why</small></div></a>
+        <a href="#/feedback" data-r="feedback"><span class="ic">✓</span><div>Feedback<small>Verdicts and approvals</small></div></a>
+        <a href="#/entities" data-r="entities"><span class="ic">⇄</span><div>Entities<small>Duplicate identities</small></div></a>
+        <a href="#/lab" data-r="lab"><span class="ic" aria-hidden="true">⚗</span><div>Scenario lab<small>Change the simulated month</small></div></a>
+        <a href="#/method" data-r="method"><span class="ic">≡</span><div>How it works<small>Method and limits</small></div></a>
       </nav>
       <div class="foot"><b>Synthetic data only.</b><br />No real customer information is used. Everything runs in your browser; decisions are saved locally.</div>
     </aside>
@@ -30,8 +31,9 @@
       <header class="top">
         <a class="topbrand" href="#/home"><span class="logo"><svg width="16" height="16" viewBox="0 0 32 32"><path d="M5 23l7-8 5 4 10-12" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Drishti</a><span class="sp"></span>
         <a class="btn sm" href="#/home" title="Back to the landing page">← Site</a>
-        <div class="crumb">Detect · Connect · Monitor · Feedback</div>
+        <div class="crumb"><span class="chip info" id="scnChip"></span> <span class="chip" id="verChip"></span></div>
         <input id="q" type="search" placeholder="Search txn T000123, account A50012…" aria-label="Search" />
+        <button class="btn sm" id="resetBtn" title="Delete saved demo decisions and start over">↺ Reset demo</button>
         <button class="btn sm" id="tourBtn" title="Guided demo of the full loop">▶ Guided demo</button>
         <button class="btn sm" id="userBtn">Sign in</button>
         <button class="btn sm" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">◐</button>
@@ -40,10 +42,14 @@
     </div>
   </div>
   <script src="js/data.js"></script>
+  <script src="js/csv.js"></script>
   <script src="js/ml.js"></script>
   <script src="js/drift.js"></script>
+  <script src="js/monitor.js"></script>
   <script src="js/graph.js"></script>
+  <script src="js/agents.js"></script>
   <script src="js/store.js"></script>
+  <script src="js/governance.js"></script>
   <script src="js/pipeline.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/app.js"></script>
